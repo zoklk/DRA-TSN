@@ -17,6 +17,9 @@ L = [f"# E1 배치 결과 ({os.path.basename(run)})", "",
      f"- 노드(이름:커널:런타임): {env['workers']}",
      f"- 스트림이 있는 노드: {', '.join(stream)}. TSN 노드: {env['tsn_nodes']}",
      f"- 반복: 구성마다 {env['trials']}회, 두 구성을 회차마다 번갈아 실행, 회차 간격 {env['trial_gap_s']} s",
+     (f"- 시작 상태 회전: 회차 i의 선호 노드 P = [{env['filler_nodes']}] 중 (i−1) mod 3번째. P를 뺀 노드마다 filler Pod 1개 "
+      f"(nodeName 고정, 요청 cpu {env['filler_cpu']}, memory {env['filler_mem']}). 두 구성이 같은 상태를 본다."
+      if env.get("filler_nodes") else "- 시작 상태 회전: 없음"),
      "- 배치 시간: Pod 생성 요청 직전부터 watch가 spec.nodeName이 채워진 Pod를 전달한 시점까지 (API 클라이언트, 단조 시계).", ""]
 
 L += ["## 노드별 배치 횟수", "", "| 구성 | " + " | ".join(nodes) + " | 스트림 노드 비율 |",
@@ -25,6 +28,14 @@ for a in arms:
     c = Counter(r["node"] for r in rows if r["arm"] == a)
     n = sum(c.values()); on = sum(c[x] for x in stream)
     L.append(f"| {a} | " + " | ".join(str(c.get(x, 0)) for x in nodes) + f" | {on}/{n} ({100*on/n:.1f}%) |")
+
+if rows and rows[0].get("preferred"):
+    L += ["", "## 선호 노드별 배치 (행: 구성 / 선호 노드)", "", "| 구성 | 선호 노드 | " + " | ".join(nodes) + " |",
+          "|---" * (len(nodes) + 2) + "|"]
+    for a in arms:
+        for pnode in env["filler_nodes"].split():
+            c = Counter(r["node"] for r in rows if r["arm"] == a and r["preferred"] == pnode)
+            L.append(f"| {a} | {pnode} | " + " | ".join(str(c.get(x, 0)) for x in nodes) + " |")
 
 d = [r for r in rows if r["arm"] == "dratsn"]
 n = len(d); bad = sum(1 for r in d if r["node"] not in stream)

@@ -20,6 +20,9 @@ PHASE="e1_placement"
 OUT="results/$RUN"; mkdir -p "$OUT"
 CSV="$OUT/placement.csv"
 TMPL=exp-tx-claim
+# Rotating start state (see place.py): set FILLER_NODES="" to disable.
+: "${FILLER_NODES=$TSN_NODES_ALL}"; : "${FILLER_CPU:=3}"; : "${FILLER_MEM:=8Gi}"
+export FILLER_NODES FILLER_CPU FILLER_MEM
 
 hdr "e1_placement (TRIALS=$TRIALS -> $OUT)"
 require kubectl || { summary; exit 1; }
@@ -70,12 +73,13 @@ YAML
   echo "k8s=$(kubectl version -o json 2>/dev/null | "$EXP_PY" -c 'import json,sys;print(json.load(sys.stdin)["serverVersion"]["gitVersion"])')"
   echo "workers=$(kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.name}:{.status.nodeInfo.kernelVersion}:{.status.nodeInfo.containerRuntimeVersion} {end}')"
   echo "trial_gap_s=${TRIAL_GAP_S:-1}"
+  echo "filler_nodes=$FILLER_NODES"; echo "filler_cpu=$FILLER_CPU"; echo "filler_mem=$FILLER_MEM"
 } > "$OUT/run.env"
 
 "$EXP_PY" place.py "$CSV" "$TRIALS" "$NS" "$TMPL"
 k delete resourceclaimtemplate "$TMPL" -n "$NS" >/dev/null 2>&1
 
 "$EXP_PY" summarize.py "$OUT" && pass "summary -> $OUT/summary.md"
-bad=$(awk -F, -v s=" $STREAM_NODES " 'NR>1 && $1=="dratsn" && index(s," "$3" ")==0 {c++} END{print c+0}' "$CSV")
+bad=$(awk -F, -v s=" $STREAM_NODES " 'NR>1 && $1=="dratsn" && index(s," "$4" ")==0 {c++} END{print c+0}' "$CSV")
 [ "$bad" -eq 0 ] && pass "dratsn: all trials on a stream node" || fail "dratsn mis-placements: $bad"
 summary
