@@ -7,6 +7,13 @@ from paperstats import fail_upper95, time_stats, fmt_time_row, TIME_HDR
 run = sys.argv[1]
 env = dict(l.strip().split("=", 1) for l in open(os.path.join(run, "run.env")) if "=" in l)
 rows = list(csv.DictReader(open(os.path.join(run, "scale.csv"))))
+# Optional extra runs (argv[2:]): their cells replace the same cells of the main run
+# (used when C2 needs more repeats for a cell; procedures.md E2).
+EXTRA = sys.argv[2:]
+for ex in EXTRA:
+    xr = list(csv.DictReader(open(os.path.join(ex, "scale.csv"))))
+    xc = {(r["nodes"], r["devices"]) for r in xr}
+    rows = [r for r in rows if (r["nodes"], r["devices"]) not in xc] + xr
 cells = sorted({(int(r["nodes"]), int(r["devices"])) for r in rows})
 arms = ["baseline", "dratsn"]
 L = [f"# E2 규모 결과 ({os.path.basename(run)})", "",
@@ -14,8 +21,12 @@ L = [f"# E2 규모 결과 ({os.path.basename(run)})", "",
      f"- {env['kwokctl']}, Kubernetes {env['kube_version']} (KWOK: 실제 apiserver, scheduler, controller-manager + 가짜 노드)",
      f"- 커밋: {env['commit']}",
      f"- 격자: 노드 {env['nodes_list']} × 총 장치(스트림) {env['devices_list']}. 칸마다 {env['repeats']}회, 회마다 두 구성(홀수 회 baseline 먼저, 짝수 회 dratsn 먼저).",
-     f"- TSN 노드 {env['tsn_nodes']}대가 장치를 나눠 게시(노드당 장치 = 총 장치 / {env['tsn_nodes']}). 회마다 Pod {env['claim_pods']}개를 한꺼번에 만든다.",
+     f"- TSN 노드 {env['tsn_nodes']}대가 장치를 나눠 게시(노드당 장치 = 총 장치 / {env['tsn_nodes']}). 회마다 Pod {env['claim_pods']}개를 한꺼번에 만든다. 배치 사이 간격 {env.get('trial_gap_s', '0.5')} s.",
      "- 회마다 Pod 생성 요청을 동시에(스레드 10개) 보낸다.",
+     *([f"- 다음 실행의 칸이 위 실행의 같은 칸을 대체한다(C2 보강): " + ", ".join(
+         f"{os.path.basename(ex)} (노드 {e['nodes_list']}, 칸마다 {e['repeats']}회, {e['date']})"
+         for ex in EXTRA for e in [dict(l.strip().split('=', 1) for l in open(os.path.join(ex, 'run.env')) if '=' in l)])]
+       if EXTRA else []),
      "- 배치 완료 시간(makespan): 첫 Pod 생성 요청 직전부터 마지막 Pod의 spec.nodeName이 watch로 전달된 시점까지 (API 클라이언트, 단조 시계).",
      "- Pod별 배치 시간: Pod마다 자기 생성 요청부터 배치 이벤트까지. 회마다 평균을 내고, 그 회별 평균의 통계를 아래에 함께 낸다.", ""]
 

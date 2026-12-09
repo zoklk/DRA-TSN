@@ -28,6 +28,9 @@ PHASE="e2_scale"
 : "${TSN_NODES:=5}"
 : "${CLAIM_PODS:=10}"
 : "${KWOK_NAME:=dratsn-scale}"
+# Gap between batches. 0.5 s let the previous dratsn batch's pod/claim deletion
+# overlap the next batch (slow mode ~400 ms); >=1.5 s removes it (procedures.md E2).
+: "${TRIAL_GAP_S:=2}"; export TRIAL_GAP_S
 : "${KUBE_VERSION:=v1.34.3}"
 OUT="results/$RUN"; mkdir -p "$OUT"
 CSV="$OUT/scale.csv"
@@ -42,7 +45,9 @@ if kwokctl get clusters 2>/dev/null | grep -qx "$KWOK_NAME"; then
   info "deleting stale kwok cluster $KWOK_NAME"; kwokctl delete cluster --name "$KWOK_NAME" >/dev/null 2>&1
 fi
 info "creating kwok cluster ($KUBE_VERSION)"
-KWOK_KUBE_VERSION="$KUBE_VERSION" kwokctl create cluster --name "$KWOK_NAME" --wait 120s >/dev/null 2>&1 \
+PREV_CTX=$(kubectl config current-context 2>/dev/null)  # kwokctl create/delete resets it
+KWOK_KUBE_VERSION="$KUBE_VERSION" kwokctl create cluster --name "$KWOK_NAME" --wait 120s \
+  ${KWOK_EXTRA:+--extra-args "$KWOK_EXTRA"} >/dev/null 2>&1 \
   || { fail "kwokctl create cluster failed"; summary; exit 1; }
 $KC apply -f ../../deployments/deviceclass.yaml >/dev/null
 
@@ -107,7 +112,7 @@ YAML
   echo "date=$(date -Is)"; echo "host=$(hostname)"; echo "cpus=$(nproc)"; echo "kernel=$(uname -r)"
   echo "kwokctl=$(kwokctl --version 2>/dev/null)"; echo "kube_version=$KUBE_VERSION"
   echo "nodes_list=$NODES_LIST"; echo "devices_list=$DEVICES_LIST"; echo "repeats=$REPEATS"
-  echo "tsn_nodes=$TSN_NODES"; echo "claim_pods=$CLAIM_PODS"; echo "commit=$(git rev-parse --short HEAD)"
+  echo "tsn_nodes=$TSN_NODES"; echo "claim_pods=$CLAIM_PODS"; echo "trial_gap_s=$TRIAL_GAP_S"; echo "commit=$(git rev-parse --short HEAD)"
 } > "$OUT/run.env"
 
 CUR=0; GEN=1
@@ -136,6 +141,7 @@ if [ "${KEEP_CLUSTER:-0}" != 1 ]; then
   info "deleting kwok cluster (KEEP_CLUSTER=1 to keep)"
   kwokctl delete cluster --name "$KWOK_NAME" >/dev/null 2>&1
 fi
+[ -n "$PREV_CTX" ] && kubectl config use-context "$PREV_CTX" >/dev/null 2>&1
 
 "$EXP_PY" summarize.py "$OUT" && pass "summary -> $OUT/summary.md"
 bad=$(awk -F, 'NR>1 && $3=="dratsn" && ($8!="0" || $9=="no" || $6==""){c++} END{print c+0}' "$CSV")

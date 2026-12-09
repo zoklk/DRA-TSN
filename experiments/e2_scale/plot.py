@@ -11,6 +11,13 @@ from paperstats import time_stats
 plt.rcParams.update({"font.size": 10, **RC})
 run = sys.argv[1]
 rows = list(csv.DictReader(open(os.path.join(run, "scale.csv"))))
+# Optional extra runs (argv[2:]): their cells replace the same cells of the main run
+# (used when C2 needs more repeats for a cell; procedures.md E2).
+EXTRA = sys.argv[2:]
+for ex in EXTRA:
+    xr = list(csv.DictReader(open(os.path.join(ex, "scale.csv"))))
+    xc = {(r["nodes"], r["devices"]) for r in xr}
+    rows = [r for r in rows if (r["nodes"], r["devices"]) not in xc] + xr
 Ns = sorted({int(r["nodes"]) for r in rows}); Ds = sorted({int(r["devices"]) for r in rows})
 fig, ax = plt.subplots(figsize=(5.6, 3.6))
 mk = {Ds[0]: "o", Ds[-1]: "s"}
