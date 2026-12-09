@@ -13,6 +13,15 @@ _EXP_ENV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${INJECT_NODE:=alpha-w2}"       # node used to inject RX frames on the isolated net
 : "${INJECT_NODE_IP:=192.168.110.13}"
 : "${SSH_USER:=netai}"
+# E0 (paper4) topology: all three workers are TSN nodes (capable-nics=eno1);
+# streams exist only on alpha-w1 (TSN_NODE) and alpha-w2 (TSN_NODE2).
+# alpha-w3 (TSN_NODE3) is a TSN node with no stream. *_HOSTIP = eno1 on the isolated net.
+: "${TSN_NODE_HOSTIP:=192.168.1.1}"
+: "${TSN_NODE2:=alpha-w2}"; : "${TSN_NODE2_IP:=192.168.110.13}"; : "${TSN_NODE2_HOSTIP:=192.168.1.2}"
+: "${TSN_NODE3:=alpha-w3}"; : "${TSN_NODE3_IP:=192.168.110.14}"; : "${TSN_NODE3_HOSTIP:=192.168.1.3}"
+: "${STREAM_NODES:=$TSN_NODE $TSN_NODE2}"           # nodes whose ResourceSlice publishes streams
+: "${TSN_NODES_ALL:=$TSN_NODE $TSN_NODE2 $TSN_NODE3}" # nodes labelled tsn.dra.net/capable=true
+: "${TSN_NODE2_STREAM_SFX:=-w2}"                      # stream-id suffix used for alpha-w2 in mock-cnc
 # SSH_PASS: set in your shell for password auth (never committed).
 #   export SSH_PASS='...'   -> lib.sh node_ssh/node_scp use sshpass.
 # Leave empty to use plain ssh (key-based auth).
