@@ -49,7 +49,23 @@
 
 ## E1. 배치
 
-실행: (미착수)
+수행 (Claude 결정)
+- 디렉터리 `experiments/e1_placement` (`fig_placement/run.sh`에서 가져옴). 구성: baseline(요구 없는 Pod), dratsn(ResourceClaimTemplate, CEL `domainId=='cell-A' && direction=='TX'`). Pod는 busybox, 자원 요청 없음.
+- 판정: dratsn Pod가 스트림이 있는 노드 집합(alpha-w1, alpha-w2)에 배치되면 성공.
+- 배치 시간 측정 방식 변경: 기존 `kubectl wait`(분해능 약 100 ms, kubectl 기동 시간 포함) 대신 Python API 클라이언트(`place.py`)로 Pod 생성 요청 직전부터 watch가 spec.nodeName을 전달한 시점까지 단조 시계로 잰다. 이유: C2 기준(CV 25% 이하)을 맞출 정밀도가 필요.
+- 두 구성을 회차마다 번갈아 실행(baseline i, dratsn i, ...), 회차 간격 1 s. 이유: 시간에 따른 클러스터 상태 변화가 두 구성에 같게 걸리도록.
+- 실험 Python 환경: `experiments/.venv` (numpy, scipy, matplotlib, kubernetes 클라이언트). 통계는 `experiments/paperstats.py`.
+
+예비 실행 (2026-12-09, 구성마다 5회, `results/pilot`, 논문 미사용)
+- 절차 정상. baseline도 5/5 alpha-w1에 배치됨. baseline CV 36.5%(5회 기준).
+
+본 실행: 2026-12-09 08:43~, 구성마다 100회, `results/paper4`. 커밋 2a577d1 기준 클러스터.
+- dratsn 100/100 스트림 노드, 실패율 95% 상한 2.95%. 배치 시간 평균 100.2 ms(CV 12.5%) vs baseline 34.1 ms(CV 17.4%), 차이 66.1 ms. C2 충족.
+
+특이 사항 (사용자 확인 필요)
+- 두 구성 모두 100회 전부 alpha-w1에 배치됐다. dratsn도 alpha-w2를 한 번도 쓰지 않았다.
+- 원인: 기본 스케줄러(기본 프로파일)의 자원 점수가 현재 부하 상태에서 alpha-w1이 근소하게 높다(LeastAllocated 추정 w1 77.4, w2 77.3, w3 71.7). 자원 요청이 같은 Pod는 매번 같은 노드로 간다.
+- 영향: 측정은 유효하나, 요구 없는 Pod가 스트림 노드에 간 것이 우연(자원 점수)이라 두 구성의 배치 차이가 그림에 드러나지 않는다. 설계 보완 여부를 사용자에게 묻는다.
 
 ## E2. 규모
 
