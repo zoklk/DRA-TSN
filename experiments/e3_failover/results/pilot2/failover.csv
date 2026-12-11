@@ -1,0 +1,9 @@
+arm,trial,from_node,to_node,to_has_stream,tagged,t_fault,t_notready,t_scheduled,t_running,t_evicted,t_created,preferred,filler_node,device,tag_frames,stop_rc,recovered,recover_s,x_tx_flows_after
+dratsn,1,alpha-w1,alpha-w2,yes,yes,1796977418.842,36186,36483,37931,36368,36385,alpha-w2,alpha-w3,s-tx-w2-alpha-w2-eno1-tx,20/20,0,yes,48.1,2
+label,1,alpha-w1,alpha-w2,yes,NA,1796977418.842,36186,36397,37965,36359,36378,alpha-w2,alpha-w3,,,0,yes,48.1,2
+dratsn,2,alpha-w2,alpha-w1,yes,yes,1796977472.328,38619,38911,40645,38784,38797,alpha-w1,alpha-w3,s-tx2-alpha-w1-eno1-tx,20/20,0,yes,49.7,2
+label,2,alpha-w2,alpha-w1,yes,NA,1796977472.328,38619,38809,40614,38766,38791,alpha-w1,alpha-w3,,,0,yes,49.7,2
+dratsn,3,alpha-w1,alpha-w2,yes,yes,1796977525.691,36213,36454,38351,36350,36368,alpha-w3,alpha-w2,s-tx2-w2-alpha-w2-eno1-tx,20/20,0,yes,47.6,3
+label,3,alpha-w1,alpha-w3,no,NA,1796977525.691,36213,36385,37987,36340,36370,alpha-w3,alpha-w2,,,0,yes,47.6,3
+dratsn,4,alpha-w2,alpha-w1,yes,yes,1796977578.404,39351,39751,40902,39479,39506,alpha-w3,alpha-w1,s-tx-alpha-w1-eno1-tx,20/20,0,yes,49.9,4
+label,4,alpha-w2,alpha-w3,no,NA,1796977578.404,39351,39521,40716,39490,39508,alpha-w3,alpha-w1,,,0,yes,49.9,4

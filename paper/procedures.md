@@ -129,8 +129,41 @@
 결정
 - 노드 정지 방법: kubelet과 containerd 정지. 복구는 두 서비스 재시작. 2026-12-09 사용자.
 - 이상 감지·축출 대기 시간, 회차 간 대기, 두 구성을 같은 노드에 올리는 방법, 태깅 확인 방법: 초기 의도에 맞게 Claude가 정하고 여기에 적는다. 2026-12-09 사용자 위임.
+- 2026-12-11 사용자: E1~E6을 자율로 이어서 진행. 명세 범위 안의 세부 조율만 허용, 범위 밖 변경은 하지 않고 기록.
 
-실행: (미착수)
+사전 조치 (2026-12-11, Claude 결정)
+- mock-cnc Deployment를 alpha-w2에서 제어 노드 alpha-m1로 옮김(nodeSelector kubernetes.io/hostname=alpha-m1, control-plane 허용 추가). 코드 변경 없음. 이유: w2를 정지할 때마다 mock-cnc의 서비스 엔드포인트가 빠져 tsn-controller의 CNC 동기화가 끊기는 것을 막기 위해. 옮기면서 메모리의 스트림이 사라져 `ensure_streams`로 w1·w2의 8개 스트림을 다시 등록(슬라이스 w1 4, w2 4 확인). 원래 매니페스트는 세션 임시 디렉터리에 보관.
+- 정지 대상 w1·w2에는 다른 워크로드(gikview, monitoring, kagent, coredns 1개씩)가 있다. containerd는 `KillMode=process`라 정지 중에도 컨테이너는 계속 돌고, 이들 Pod는 기본 축출 대기 300 s 안에 노드가 복구되므로 축출되지 않는다(서비스 엔드포인트만 잠시 빠짐). coredns는 w1·w2에 하나씩이라 항상 하나가 남는다.
+
+수행 (Claude 결정)
+- 디렉터리 `experiments/e3_failover` (새로 만듦). `fig_mixed/watch_fault.py`의 단계 분해 개념(감지 → 축출 → 스케줄 → 기동)을 가져오되, kind·GPU·선점 부분은 빼고 폴링 대신 API watch로 다시 썼다(`failover.py`).
+- 구성: dratsn(Deployment replicas 1, ResourceClaimTemplate CEL `domainId=='cell-A' && direction=='TX'`), label(Deployment replicas 1, nodeSelector `tsn.dra.net/capable=true`, 워커 3대 모두 라벨). Pod는 netshoot, 요청 cpu 100m / 64Mi.
+- 두 구성을 같은 노드에 올리는 방법: 회차마다 두 Deployment에 정지할 노드 X로의 선호 nodeAffinity(weight 100)를 넣어 X에 올린 뒤 정지. X는 회차마다 alpha-w1, alpha-w2를 번갈아 고른다(DRA 구성은 스트림 노드에서만 출발할 수 있으므로).
+- 라벨 구성이 갈 노드의 우연성 통제: 남은 두 노드(다른 스트림 노드 S, alpha-w3) 중 선호 노드 P를 두 회차마다 바꾸고, P가 아닌 쪽에 filler Pod(nodeName 고정, cpu 3, memory 8Gi)를 둔다. E1의 시작 상태 회전과 같은 방식. X·P 조합 4가지가 4회차마다 한 번씩 돈다.
+- 이상 감지·축출: 클러스터의 kube-controller-manager 설정(node-monitor-grace-period 40s, node-monitor-period 5s)을 바꾸지 않는다. 두 구성의 Pod는 `node.kubernetes.io/unreachable`·`not-ready` NoExecute를 0 s만 허용해, 노드가 NotReady로 표시되자마자 축출된다. 이유: 기본 300 s를 기다리면 재배치 시간이 축출 대기로만 채워져 시스템 간 차이가 묻힌다.
+- 시간 측정: 정지 명령 직전(관측 머신 alpha-m1의 단조 시계)부터 watch가 전달한 시점까지. NotReady(노드 Ready 조건이 True가 아님), 축출(이전 Pod에 deletionTimestamp), 생성(대체 Pod 등장), 스케줄(spec.nodeName), 기동(Ready). 정지 명령은 ssh로 보내므로 수백 ms의 전달 지연이 정지 시점에 포함된다.
+- 태깅 확인(DRA 구성, 매 회차): 대체 Pod의 claim에 할당된 장치(=TSNStream)에서 목적지(dst.ip:4840)를 읽고, Pod가 UDP 20개를 보내는 동안 옮겨 간 노드의 eno1 송신을 `tcpdump -e`로 캡처. 20개 모두 VLAN 200/PCP 6이면 yes.
+- 복구: containerd, kubelet 시작 → 노드 Ready → 해당 노드 dratsn 데몬 Pod 재시작(아래 특이 사항) → 이전 Pod 정리 → 장치 4개 재게시 확인 → 다음 회차.
+- 산출 `failover.csv`: 명세 열 + t_evicted, t_created, preferred, filler_node, device, tag_frames, stop_rc, recovered, recover_s, x_tx_flows_after.
+
+예비 실행 1 (2026-12-11, 4회, `results/pilot1-nri`, 논문 미사용)
+- 재배치·시간 측정은 정상(정지 → 기동 약 38~45 s). 태깅 확인이 1회차만 yes, 2~4회차 "0/20"(프레임은 캡처됐으나 태그 없음).
+- 원인: dratsn의 NRI 플러그인이 containerd 연결이 끊기면 1초 간격 10회 재시도 후 영구 포기한다(`pkg/nri/hooks.go` Run, 로그 "NRI plugin gave up after 10 attempts"). containerd를 40 s 넘게 멈추면 그 노드의 플러그인이 다시 붙지 않아, 이후 그 노드에 올라오는 요구 Pod의 eBPF 맵(tx_flows)이 채워지지 않는다. 프레임은 일반 CNI 경로(호스트 SNAT, 태그 없음)로 나간다. 2회차부터는 직전 회차에서 정지됐던 노드로 재배치되므로 실패했다.
+
+특이 사항 (범위 밖, 기록만 함)
+- F-E3-1 NRI 재연결 포기: 위 원인. 코드 수정(`pkg/`)은 사용자 확인 없이 하지 않는다. 실험 절차에서는 복구 단계에 "해당 노드 dratsn 데몬 Pod 재시작"을 넣어 우회했다(운영자 조치에 해당). 논문의 "유지" 주장은 이 조치를 전제로 한다는 것을 한정으로 적어야 한다. 수정 방향(참고): 재시도 횟수 제한을 없애고 지수 백오프로 계속 재연결.
+- F-E3-2 맵 항목 잔류: 노드가 멈춘 동안 삭제된 Pod의 tx_flows 항목이 복구 뒤에도 남는다. 데몬 재시작 후 NRI Synchronize도 지우지 못한다(체크포인트 기록이 kubelet 복구 때 claim unprepare로 먼저 지워지는 것으로 추정). 회차마다 정지 노드에 1개씩 쌓인다(`x_tx_flows_after` 열). 맵 크기 1024라 실험에는 지장 없음. 같은 Pod IP를 나중에 다른 Pod가 받아 같은 목적지로 보내면 그 Pod의 프레임이 태깅될 수 있다(잠재적 정책 누수). 수정하지 않고 기록.
+
+예비 실행 2 (우회 적용, 4회, `results/pilot2`, 논문 미사용)
+- 4/4 스트림 노드, 4/4 태깅 yes. 라벨 구성은 P가 스트림 노드일 때 스트림 노드, P=w3일 때 w3. 정지 → 기동 약 38~41 s, 그중 NotReady 감지가 약 37 s. 회차당 약 53 s.
+
+본 실행: 2026-12-11 08:27~09:58, 100회, `results/paper4`. 실패·제외 회차 없음, 복구 실패 0.
+- 재배치 대상: dratsn 100/100 스트림 노드(w1 50, w2 50; 실패율 95% 상한 2.95%), 태깅 100/100 yes(상한 2.95%). label은 P가 스트림 노드일 때 50/50 스트림 노드, P=w3일 때 50/50 w3 → 스트림 노드 50/100.
+- 정지 → 기동(Ready): dratsn 평균 39.56 s(95% CI 39.01~40.12, p50 39.06, p90 43.47), label 39.42 s. 거의 전부가 NotReady 감지(평균 37.67 s, node-monitor-grace-period 40 s에 해당).
+- 구간 차이: 축출 → 스케줄이 dratsn 0.128 s, label 0.046 s(DRA 할당 약 80 ms 추가). 스케줄 → 기동 1.47 s / 1.41 s.
+- NotReady → 축출 최대 10.2 s 한 회(나머지 p90 0.32 s). taint 관리자 지연으로 보이며 두 구성 같은 회차라 구성 차이 아님. 제외하지 않음.
+- C2: 기동 시간 CV 7.1%(dratsn), 7.0%(label) → 필요 8회, 충족.
+- F-E3-2 확인: 정지 노드의 tx_flows 항목이 4에서 91까지 늘었다. 실험 뒤에도 w1/w2 맵에 잔류 항목이 남은 채로 E4 이후를 진행한다(E3 태깅이 100% 유지되어 이후 실험의 태깅에 영향 없다고 판단).
 
 ## E4. 태깅과 수신
 
