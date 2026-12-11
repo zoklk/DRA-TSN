@@ -1,0 +1,17 @@
+scenario,point,total,tagged_correct,tagged_wrong,untagged,delivered
+tx-ot,wire,10000,10000,0,0,0
+tx-it,wire,10000,0,0,10000,0
+txbase-ot,wire,10000,0,0,10000,0
+txbase-it,wire,10000,0,0,10000,0
+rx-ot,wire,0,0,0,0,0
+rx-it,wire,10000,0,0,10000,0
+rx-ot,xdp,10000,10000,0,0,0
+rx-it,xdp,10000,10000,0,0,0
+rx-ot,pod,10000,0,0,10000,10000
+rx-it,pod,0,0,0,0,0
+rxbase-ot,wire,10000,0,0,10000,0
+rxbase-it,wire,10000,0,0,10000,0
+rxbase-ot,xdp,10000,10000,0,0,0
+rxbase-it,xdp,10000,10000,0,0,0
+rxbase-ot,pod,0,0,0,0,0
+rxbase-it,pod,0,0,0,0,0
