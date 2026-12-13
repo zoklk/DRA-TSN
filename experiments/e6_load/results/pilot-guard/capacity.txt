@@ -1,0 +1,3 @@
+sum_sent 954.0 Mbit/s lost 0 / 851793
+sum_received 937.0 Mbit/s lost 14694 / 851642
+sum 954.0 Mbit/s lost 14694 / 851793
