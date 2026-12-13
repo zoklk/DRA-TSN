@@ -149,6 +149,10 @@ func main() {
 		},
 	}
 
+	if nriPlugin != nil {
+		driver.ReleasePod = nriPlugin.ReleasePod
+	}
+
 	helper, err := kubeletplugin.Start(ctx, driver,
 		kubeletplugin.KubeClient(coreClient),
 		kubeletplugin.NodeName(*nodeName),

@@ -27,6 +27,12 @@ type Driver struct {
 	NodeName   string
 	Store      *checkpoint.Store
 	GetStream  StreamGetter
+	// ReleasePod, if set, removes the pod's data plane (bpf map entries, veth
+	// links) before its checkpoint record is deleted at unprepare. After a
+	// containerd restart the runtime sends no NRI Stop/RemovePodSandbox for pods
+	// that existed before it, so unprepare is the one teardown signal that always
+	// comes; kubelet calls it only after the pod's containers have stopped.
+	ReleasePod func(podUID string)
 }
 
 // PrepareResourceClaims is called by the kubelet for each batch of claims to
@@ -107,6 +113,9 @@ func (d *Driver) unprepareOne(c kubeletplugin.NamespacedObject) error {
 	}
 	// v1 assumes one claim per pod; deleting the pod record on unprepare is safe.
 	for _, uid := range pods {
+		if d.ReleasePod != nil {
+			d.ReleasePod(uid)
+		}
 		if err := d.Store.DeletePod(uid); err != nil {
 			klog.Errorf("delete checkpoint pod %s: %v", uid, err)
 		}

@@ -242,6 +242,19 @@ func (p *Plugin) StopPodSandbox(_ context.Context, pod *api.PodSandbox) error {
 	return nil
 }
 
+// ReleasePod removes a pod's data plane from its checkpoint record; called by the
+// DRA driver at claim unprepare, just before the record is deleted (F-E3-2).
+func (p *Plugin) ReleasePod(podUID string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	rec, ok, err := p.store.GetPod(podUID)
+	if err != nil || !ok {
+		return
+	}
+	p.deprogram(&rec)
+	klog.Infof("released data plane of pod %s at claim unprepare", podUID)
+}
+
 // RemovePodSandbox removes the checkpoint record (final cleanup).
 func (p *Plugin) RemovePodSandbox(_ context.Context, pod *api.PodSandbox) error {
 	p.mu.Lock()
