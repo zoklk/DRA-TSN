@@ -59,21 +59,58 @@ func New(store *checkpoint.Store, loader *ebpf.Loader, driverName string, snatTo
 	return p, nil
 }
 
-// Run serves the NRI plugin until ctx is done, retrying on connection loss.
-func (p *Plugin) Run(ctx context.Context) {
-	const maxAttempts = 10
-	for i := 0; i < maxAttempts; i++ {
-		if err := p.stub.Run(ctx); err != nil {
-			klog.Infof("NRI plugin run error: %v", err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		default:
-		}
-		time.Sleep(time.Second)
+// Reconnect backoff after the NRI connection is lost or cannot be made.
+const (
+	reconnectMin = time.Second
+	reconnectMax = 30 * time.Second
+)
+
+// nextBackoff doubles d, capped at reconnectMax.
+func nextBackoff(d time.Duration) time.Duration {
+	if d *= 2; d > reconnectMax {
+		return reconnectMax
 	}
-	klog.Errorf("NRI plugin gave up after %d attempts", maxAttempts)
+	return d
+}
+
+// Run serves the NRI plugin until ctx is done. On connection loss it reconnects
+// without limit, backing off exponentially from reconnectMin to reconnectMax. On
+// every (re)registration the runtime sends Synchronize, which rebuilds the data
+// plane for the pods on this node.
+func (p *Plugin) Run(ctx context.Context) {
+	backoff, failed, lost := reconnectMin, 0, false
+	for {
+		if err := p.stub.Start(ctx); err != nil {
+			failed++
+			klog.Warningf("NRI connect attempt %d failed: %v; retrying in %s", failed, err, backoff)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(backoff):
+			}
+			backoff = nextBackoff(backoff)
+			continue
+		}
+		if lost {
+			klog.Infof("NRI reconnected after %d failed attempt(s)", failed)
+		}
+		backoff, failed = reconnectMin, 0
+		done := make(chan struct{})
+		go func() {
+			select {
+			case <-ctx.Done():
+				p.stub.Stop()
+			case <-done:
+			}
+		}()
+		p.stub.Wait()
+		close(done)
+		if ctx.Err() != nil {
+			return
+		}
+		lost = true
+		klog.Warningf("NRI connection lost; reconnecting")
+	}
 }
 
 // Synchronize rebuilds data-plane state from the checkpoint after a restart and
