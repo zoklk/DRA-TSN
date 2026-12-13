@@ -63,3 +63,32 @@ func isKeyNotExist(err error) bool {
 	// and this reported false for every missing key.
 	return errors.Is(err, ebpf.ErrKeyNotExist)
 }
+
+// TXKeys returns every key in tx_flows (used by the NRI resync sweep).
+func (l *Loader) TXKeys() ([]TXKey, error) {
+	var (
+		out []TXKey
+		k   TXKey
+		v   TXVal
+	)
+	it := l.tx.TxFlows.Iterate()
+	for it.Next(&k, &v) {
+		out = append(out, k)
+	}
+	return out, it.Err()
+}
+
+// RXEntries returns every entry in rx_flows (used by the NRI resync sweep).
+func (l *Loader) RXEntries() ([]RXKey, []RXVal, error) {
+	var (
+		ks []RXKey
+		vs []RXVal
+		k  RXKey
+		v  RXVal
+	)
+	it := l.rx.RxFlows.Iterate()
+	for it.Next(&k, &v) {
+		ks, vs = append(ks, k), append(vs, v)
+	}
+	return ks, vs, it.Err()
+}

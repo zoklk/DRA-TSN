@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -113,33 +114,61 @@ func (p *Plugin) Run(ctx context.Context) {
 	}
 }
 
-// Synchronize rebuilds data-plane state from the checkpoint after a restart and
-// prunes entries for pods that no longer exist.
+// Synchronize rebuilds data-plane state from the checkpoint after a restart or
+// an NRI reconnect, prunes entries for pods that no longer exist, and then
+// sweeps the bpf maps and pinned links for entries no running pod owns (F-E3-2).
+//
+// The runtime also lists sandboxes that are already stopped (e.g. a pod deleted
+// while this plugin was disconnected): their netns is gone. Those count as not
+// running: their data plane is removed but the checkpoint record is kept for the
+// claim unprepare that follows.
 func (p *Plugin) Synchronize(_ context.Context, pods []*api.PodSandbox, _ []*api.Container) ([]*api.ContainerUpdate, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	live := map[string]*api.PodSandbox{}
+	stopped := map[string]bool{}
+	runningIPs := map[[4]byte]bool{}
+	ipsKnown := true // every running pod-netns sandbox reported an IPv4
 	for _, pod := range pods {
+		if !sandboxRunning(pod) {
+			stopped[pod.GetUid()] = true
+			continue
+		}
 		live[pod.GetUid()] = pod
+		got := false
+		for _, ip := range pod.GetIps() {
+			if a, err := netip.ParseAddr(ip); err == nil && a.Is4() {
+				runningIPs[a.As4()], got = true, true
+			}
+		}
+		if !got && networkNamespace(pod) != "" {
+			ipsKnown = false
+		}
 	}
 	recs, err := p.store.ListPods()
 	if err != nil {
 		klog.Errorf("Synchronize: list checkpoint: %v", err)
 		return nil, nil
 	}
+	expTX, expRX := map[ebpf.TXKey]bool{}, map[ebpf.RXKey]bool{}
 	for i := range recs {
 		rec := recs[i]
 		if pod, ok := live[rec.PodUID]; ok {
 			if err := p.program(pod, &rec); err != nil {
 				klog.Errorf("Synchronize: reprogram pod %s: %v", rec.PodUID, err)
 			}
+			addExpected(&rec, expTX, expRX)
+		} else if stopped[rec.PodUID] {
+			klog.Infof("Synchronize: sandbox of pod %s is stopped (netns gone); removing its data plane, keeping checkpoint for unprepare", rec.PodUID)
+			p.deprogram(&rec)
 		} else {
 			klog.Infof("Synchronize: pruning data plane for gone pod %s", rec.PodUID)
 			p.deprogram(&rec)
 			_ = p.store.DeletePod(rec.PodUID)
 		}
 	}
-	klog.Infof("NRI Synchronize: %d live pods, %d checkpoint records", len(pods), len(recs))
+	klog.Infof("NRI Synchronize: %d live pods (%d stopped sandboxes), %d checkpoint records", len(live), len(stopped), len(recs))
+	p.sweep(expTX, expRX, runningIPs, ipsKnown, live)
 	return nil, nil
 }
 

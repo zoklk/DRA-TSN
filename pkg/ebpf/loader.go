@@ -249,6 +249,27 @@ func (l *Loader) DetachVethXDP(podUID string) error {
 
 func (l *Loader) vethDir() string { return filepath.Join(l.pinDir, "veth") }
 
+// PinnedPodUIDs returns the pod UIDs that have a pinned TX TCX link or RX dummy
+// XDP link (used by the NRI resync sweep to find links of pods that are gone).
+func (l *Loader) PinnedPodUIDs() (tcx, veth []string, err error) {
+	read := func(dir string) ([]string, error) {
+		ents, err := os.ReadDir(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		var uids []string
+		for _, e := range ents {
+			uids = append(uids, e.Name())
+		}
+		return uids, err
+	}
+	if tcx, err = read(l.tcxDir()); err != nil {
+		return nil, nil, err
+	}
+	veth, err = read(l.vethDir())
+	return tcx, veth, err
+}
+
 // Pins are keyed by pod UID, not by veth ifindex. The kernel reuses ifindexes,
 // so an ifindex-keyed pin left behind by a pod that was deleted while this
 // driver was down would make the next pod's attach a silent no-op (pinExists
