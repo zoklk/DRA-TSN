@@ -17,6 +17,10 @@ import numpy as np
 from scipy import stats
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from thesis_colors import BLUE, GREY, GRID, GREY_LS, GREY_MARKER, DPI, RC
+plt.rcParams.update({"font.size": 10, **RC})
+NAME = {"baseline": "baseline", "dratsn": "DRA-TSN"}
 
 runs = sys.argv[1:]
 # Same rule as summarize.py/plot.py: a (nodes, devices) cell present in a later
@@ -48,10 +52,10 @@ L = ["# E2 보강: 노드 수에 따른 배치 완료 시간의 증가 형태", 
      "- ΔAIC = AIC(선형) − AIC(로그). 음수이면 선형이 더 잘 맞는다(같은 y, 같은 모수 수).", "",
      "| 구성 | 장치 | 노드 수 | n | 선형 b (ms/노드) [95% CI] | 선형 R² | 로그 b (ms/ln N) [95% CI] | 로그 R² | ΔAIC (선형−로그) | 형태 k [95% CI] |",
      "|---|---|---|---|---|---|---|---|---|---|"]
-fig, axes = plt.subplots(1, 2, figsize=(9, 3.4), dpi=300, sharey=False)
+fig, axes = plt.subplots(1, 2, figsize=(9, 3.4), sharey=False)
 for ai, D in enumerate(sorted({int(r["devices"]) for r in rows})):
     ax = axes[ai]
-    for arm, col in (("baseline", "#7f7f7f"), ("dratsn", "#1765d6")):
+    for arm, col, mk, ls in (("baseline", GREY, GREY_MARKER, GREY_LS), ("dratsn", BLUE, "o", "-")):
         sel = [r for r in rows if r["arm"] == arm and int(r["devices"]) == D]
         if not sel:
             continue
@@ -71,12 +75,12 @@ for ai, D in enumerate(sorted({int(r["devices"]) for r in rows})):
                  f"{bg[1]:.2f} [{lo_g[1]:.2f}, {hi_g[1]:.2f}] | {r2g:.3f} | {aicl - aicg:+.1f} | {kstr} |")
         m = [np.mean(y[N == n]) for n in Ns]
         ci = [stats.t.ppf(0.975, (N == n).sum() - 1) * np.std(y[N == n], ddof=1) / math.sqrt((N == n).sum()) for n in Ns]
-        ax.errorbar(Ns, m, yerr=ci, fmt="o", color=col, ms=4, capsize=3, label=f"{arm} mean ±95% CI")
+        ax.errorbar(Ns, m, yerr=ci, fmt=mk, color=col, ms=4, capsize=3, label=f"{NAME[arm]} mean ±95% CI")
         xx = np.linspace(min(Ns), max(Ns), 200)
-        ax.plot(xx, bl[0] + bl[1] * xx, color=col, lw=1, label=f"{arm} linear fit")
+        ax.plot(xx, bl[0] + bl[1] * xx, color=col, lw=1, ls=ls, label=f"{NAME[arm]} linear fit")
     ax.set_xscale("log"); ax.set_xlabel("nodes"); ax.set_title(f"{D} streams", fontsize=10)
-    ax.set_ylabel("makespan of 10 pods (ms)"); ax.grid(alpha=.3); ax.legend(fontsize=7, frameon=False)
+    ax.set_ylabel("makespan of 10 pods (ms)"); ax.grid(color=GRID); ax.set_axisbelow(True); ax.legend(fontsize=7, frameon=False)
 fig.tight_layout()
-fig.savefig(os.path.join(runs[0], "fig_e2_regression.png"))
+fig.savefig(os.path.join(runs[0], "fig_e2_regression.png"), dpi=DPI, bbox_inches="tight")
 open(os.path.join(runs[0], "regression.md"), "w").write("\n".join(L) + "\n")
 print("\n".join(L))

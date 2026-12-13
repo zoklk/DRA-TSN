@@ -39,7 +39,7 @@ rows = load("regime.csv")
 ev = load("evictions.csv")
 util = load("util.csv")
 ARMS = ["spare", "vanilla", "dratsn"]
-LABEL = {"spare": "spare node", "vanilla": "vanilla + priority", "dratsn": "DRATSN + priority"}
+LABEL = {"spare": "spare node", "vanilla": "vanilla + priority", "dratsn": "DRA-TSN + priority"}
 COLOUR = {"spare": LIGHTBLUE, "vanilla": GREY, "dratsn": BLUE}
 arms = [a for a in ARMS if any(r["arm"] == a for r in rows)]
 

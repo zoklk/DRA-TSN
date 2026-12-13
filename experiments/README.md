@@ -77,7 +77,7 @@ NODES_LIST="10 100 1000" RUN=myrun ./fig_scale/run.sh
 
 **fig_tagging** — OT/IT 트래픽을 **동시에 interleave**로 흘려(짝수=OT, 홀수=IT)
 단일 캡처에서 패킷별로 분류. 메인 figure는 TSN metadata proxy 논문
-(arXiv:2503.12878 Fig.2, `figures/f11_example.png`) 스타일의 상하 ablation:
+(arXiv:2503.12878 Fig.2) 스타일의 상하 ablation:
 - **메인(f11) = taprio 사이클 산점도** (`run_taprio.sh`): tx.c가 map hit 시
   `skb->priority`도 세팅(ADR-0008) → w1 eno1의 software taprio 게이트에 걸림.
   x=사이클 내 방출 오프셋, y=사이클 #. (a) claimless pod는 전부 BE 윈도우,

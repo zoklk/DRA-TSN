@@ -32,6 +32,9 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from thesis_colors import BLUE, GREY, GREY_BG, GRID, EDGE, GREY_LS, DPI, RC
+
 # --- declared constants ------------------------------------------------------
 # One part per assembly cycle. Declared, like every other value on the y axis;
 # it only scales the curve and is stated in the caption.
@@ -46,9 +49,10 @@ PARTS_PER_MIN = 60.0 / CELL_CYCLE_S
 # one value (isaac-sim/sweep.py).
 LAM_MS = 0.7
 
-# palette shared with the other figures
-BLUE, GREY, RED = "#2a78d6", "#8a8a86", "#c0392b"
-COLOUR = {"dratsn": BLUE, "vanilla": RED}
+# palette: experiments/thesis_colors.py (shared with every thesis figure)
+COLOUR = {"dratsn": BLUE, "vanilla": GREY}
+LS = {"dratsn": "-", "vanilla": GREY_LS}   # grey arm dashed for b/w print
+plt.rcParams.update(RC)
 # Figures stay in English (repo convention, and the plotting font has no Hangul).
 LABEL = {"dratsn": "DRA-TSN", "vanilla": "vanilla K8s (static labels)"}
 # TODO (ADR-0039 §8): the declared physical-PLC track is not drawn yet. It is a
@@ -185,7 +189,7 @@ def main():
             t, y = rate_series(tl, c["t_ready_ms"], c["t_restore_ms"])
             if not len(t):
                 continue
-            ax.plot(t + offset, y, color=COLOUR[arm], lw=1.8,
+            ax.plot(t + offset, y, color=COLOUR[arm], lw=1.8, ls=LS[arm],
                     label=LABEL[arm] if i == 0 else None)
             if arm == arms[0][0]:
                 bounds.append((offset, offset + t[-1]))
@@ -194,33 +198,32 @@ def main():
     # cycle separators + numbers, so a reader can count the episodes
     for i, (a, b) in enumerate(bounds):
         if i:
-            ax.axvline(a - 0.5, color="#d8d8d4", lw=0.8, zorder=0)
+            ax.axvline(a - 0.5, color=GREY_BG, lw=0.8, zorder=0)
         ax.text((a + b) / 2, PARTS_PER_MIN * 1.09, f"cycle {i + 1}",
                 ha="center", va="center", fontsize=8, color=GREY)
 
     # the two rates the declared model produces, as reference lines
-    ax.axhline(P_OK, color=GREY, ls=":", lw=1.2)
-    ax.text(0.995, P_OK, " protected path", color=GREY, fontsize=8,
-            va="bottom", ha="right", transform=ax.get_yaxis_transform())
-    ax.axhline(P_BAD, color=GREY, ls=":", lw=1.2)
-    ax.text(0.995, P_BAD, " best-effort path", color=GREY, fontsize=8,
-            va="bottom", ha="right", transform=ax.get_yaxis_transform())
+    # Labelled OUTSIDE the right spine: the traces themselves ride on both
+    # reference levels, so an in-axes label is struck through by its own line.
+    for level, name in ((P_OK, "protected path"), (P_BAD, "best-effort path")):
+        ax.axhline(level, color=GREY_BG, ls=":", lw=1.2)
+        ax.text(1.012, level, name, color=GREY, fontsize=8, va="center",
+                ha="left", transform=ax.get_yaxis_transform(), clip_on=False)
 
-    ax.set_xlabel("elapsed time per cycle (s) — inter-cycle rebuild excised")
+    ax.set_xlabel("elapsed time per cycle (s), inter-cycle rebuild excised")
     ax.set_ylabel("good parts / min")
     ax.set_ylim(0, PARTS_PER_MIN * 1.15)
-    ax.legend(loc="lower right", fontsize=9, framealpha=0.95)
-    ax.grid(alpha=0.25, lw=0.5)
-    ax.set_title("Production after path loss — one trace per cycle", fontsize=11)
-    fig.text(0.01, 0.01,
-             f"placement and transitions measured; output converted through the "
-             f"declared model (ADR-0036, median={LAM_MS} ms, "
-             f"control cycle {SM.T_CYCLE_MS} ms, part {CELL_CYCLE_S} s) — not a new measurement",
-             fontsize=7, color=GREY)
-    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    ax.legend(loc="lower right", fontsize=9, framealpha=0.95, edgecolor=EDGE)
+    ax.grid(color=GRID, lw=0.5)
+    ax.set_title("Production after path loss (one trace per cycle)", fontsize=11)
+    # The measured/declared boundary used to be a footer strip under the axes.
+    # It belongs in the caption (it is prose, not a plot element), so the figure
+    # keeps only what is drawn. plot.py prints the same parameters on stdout.
+    fig.tight_layout(rect=(0, 0, 0.88, 1))
     out = os.path.join(run, "f_mixed_production.png")
-    fig.savefig(out, dpi=160)
-    print(f"wrote {out}   P_ok={P_OK:.1f}/min  P_bad={P_BAD:.1f}/min")
+    fig.savefig(out, dpi=DPI)
+    print(f"wrote {out}   P_ok={P_OK:.1f}/min  P_bad={P_BAD:.1f}/min   "
+          f"declared: median={LAM_MS} ms, cycle={SM.T_CYCLE_MS} ms, part={CELL_CYCLE_S} s")
 
 
 if __name__ == "__main__":
