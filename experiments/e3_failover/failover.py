@@ -31,10 +31,15 @@ Trial i:
      listener:4840). tagged = yes if every captured frame carries the stream's
      VLAN/PCP and the count matches.
   5. recover X: `systemctl start containerd kubelet`, wait Ready, old pods gone,
-     X's devices republished.
+     X's devices republished; then wait (<= FLOW_WAIT s) until X's tx_flows has
+     lost the old dratsn pod's entry, i.e. equals the number of claimed pods
+     now on X, and record the count (x_tx_flows_after; x_tx_flows_before =
+     count with both pods on X, before the stop).
+  Stop: any dratsn re-placement off the stream nodes, tagging != yes, or
+  x_tx_flows_after > claimed pods on X stops the run (user rule 2026-12-14).
 Rows -> failover.csv.
 """
-import csv, os, subprocess, sys, threading, time
+import csv, json, os, subprocess, sys, threading, time
 from kubernetes import client, config, watch
 
 out_dir, trials = sys.argv[1], int(sys.argv[2])
@@ -165,20 +170,22 @@ def device_count(n):
     return sum(len(s["spec"].get("devices") or []) for s in sl if s["spec"].get("pool", {}).get("name") == n)
 
 
-def restart_dratsn(n):
-    sel = "app=dratsn"
-    old = [p.metadata.name for p in v1.list_namespaced_pod("kube-system", label_selector=sel,
-                                                            field_selector=f"spec.nodeName={n}").items]
-    for name in old:
-        v1.delete_namespaced_pod(name, "kube-system")
+FLOW_WAIT = int(E.get("FLOW_WAIT", "180"))
 
-    def fresh():
-        ps = v1.list_namespaced_pod("kube-system", label_selector=sel, field_selector=f"spec.nodeName={n}").items
-        return any(p.metadata.name not in old and pod_ready(p) for p in ps) and \
-            not any(p.metadata.name in old for p in ps)
-    ok = wait(fresh, 180)
-    time.sleep(3)  # NRI registration + Synchronize
-    return ok
+
+def x_flows(node):
+    """Number of tx_flows entries on node, or "" if it cannot be read."""
+    try:
+        rr = ssh(node, "bpftool map dump pinned /sys/fs/bpf/tsn/tx_flows -j", sudo=True)
+        return len(json.loads(rr.stdout))
+    except Exception:
+        return ""
+
+
+def claimed_pods_on(node):
+    """Pods on node that hold a ResourceClaim: each owns one TX entry (E3 claims one TX stream)."""
+    return sum(1 for po in v1.list_pod_for_all_namespaces(field_selector=f"spec.nodeName={node}").items
+               if po.spec.resource_claims and not po.metadata.deletion_timestamp)
 
 
 def wait(pred, timeout, step=0.5):
@@ -258,6 +265,7 @@ def trial(i, wr, f):
         raise RuntimeError(f"pods did not settle on {x} before trial {i}")
     time.sleep(2)
     old = {arm: arm_pods(arm)[0].metadata.name for arm in ("dratsn", "label")}
+    flows_before = x_flows(x)  # includes the dratsn pod's entry on X
 
     T = {arm: {} for arm in old}
     T_node = {}
@@ -325,20 +333,17 @@ def trial(i, wr, f):
     def recover():
         ssh(x, "systemctl start containerd kubelet", sudo=True)
         a = wait(lambda: node_ready(x), 300)
-        # Workaround (procedures.md E3): the dratsn NRI plugin gives up after 10
-        # reconnect attempts (pkg/nri/hooks.go), so after a containerd outage it never
-        # programs new pods on X. Restart X's dratsn daemon pod so it re-registers.
-        a = a and restart_dratsn(x)
+        # No dratsn daemon restart any more (F-E3-1 fixed in ab271b9: the NRI plugin
+        # reconnects by itself). Wait for the old pods to go, the devices to be
+        # republished, and the old dratsn pod's tx_flows entry on X to be removed
+        # (claim unprepare, ~60 s after kubelet start), then record the count.
         b = wait(lambda: all(po.metadata.name not in old.values()
                              for po in v1.list_namespaced_pod(NS, label_selector="app=e3-failover").items), 300)
         c = wait(lambda: device_count(x) >= 4, 300)
         rec["ok"] = a and b and c
-        try:
-            import json as _j
-            rr = ssh(x, "bpftool map dump pinned /sys/fs/bpf/tsn/tx_flows -j", sudo=True)
-            rec["flows"] = len(_j.loads(rr.stdout))
-        except Exception:
-            rec["flows"] = ""
+        rec["expect"] = claimed_pods_on(x)
+        wait(lambda: x_flows(x) == rec["expect"], FLOW_WAIT, step=2)
+        rec["flows"] = x_flows(x)
         rec["t"] = time.monotonic() - T_node["t0"]
     rt = threading.Thread(target=recover); rt.start()
     if "ru" in T["dratsn"]:
@@ -360,13 +365,26 @@ def trial(i, wr, f):
                      ms(T_node.get("nr")), ms(rr.get("sc")), ms(rr.get("ru")),
                      ms(rr.get("ev")), ms(rr.get("cr")), p, fill,
                      (tag[1] if arm == "dratsn" else ""), (f"{tag[2]}/{tag[3]}" if arm == "dratsn" else ""),
-                     stop_rc, "yes" if rec.get("ok") else "no", f"{rec.get('t', 0):.1f}", rec.get("flows", "")])
+                     stop_rc, "yes" if rec.get("ok") else "no", f"{rec.get('t', 0):.1f}", rec.get("flows", ""), flows_before])
     f.flush()
     d, l = T["dratsn"], T["label"]
     print(f"  trial {i:3d} X={x} P={p}: dratsn->{d.get('node','-')} {ms(d.get('ru'))} ms tag={tag[0]} {tag[2]}/{tag[3]} | "
           f"label->{l.get('node','-')} {ms(l.get('ru'))} ms | notready {ms(T_node.get('nr'))} ms | "
           f"recovered={rec.get('ok')} {rec.get('t',0):.0f}s flows@X={rec.get('flows','')}" + ("" if done else " (TIMEOUT)"), flush=True)
-    return done and rec.get("ok")
+    # Stop rule (user, 2026-12-14): any failed re-placement, failed tagging or
+    # growth of X's tx_flows stops the run.
+    problems = []
+    if T["dratsn"].get("node") not in STREAM:
+        problems.append(f"dratsn re-placed to {T['dratsn'].get('node', '-')}")
+    if tag[0] != "yes":
+        problems.append(f"tagging {tag[0]} {tag[2]}/{tag[3]}")
+    fl = rec.get("flows", "")
+    if not isinstance(fl, int) or fl > rec.get("expect", 0):
+        problems.append(f"tx_flows on {x}: {fl} after recovery, expected {rec.get('expect')} "
+                        f"(claimed pods on {x}; {flows_before} before the stop)")
+    if problems:
+        print(f"  trial {i}: STOP — " + "; ".join(problems), flush=True)
+    return done and rec.get("ok") and not problems
 
 
 def cleanup():
@@ -387,7 +405,7 @@ with open(csv_path, "a", newline="") as f:
     if new:
         wr.writerow(["arm", "trial", "from_node", "to_node", "to_has_stream", "tagged", "t_fault",
                      "t_notready", "t_scheduled", "t_running", "t_evicted", "t_created",
-                     "preferred", "filler_node", "device", "tag_frames", "stop_rc", "recovered", "recover_s", "x_tx_flows_after"])
+                     "preferred", "filler_node", "device", "tag_frames", "stop_rc", "recovered", "recover_s", "x_tx_flows_after", "x_tx_flows_before"])
     try:
         for i in range(start, start + trials):
             ok = trial(i, wr, f)

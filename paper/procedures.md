@@ -164,20 +164,68 @@
 - 재배치·시간 측정은 정상(정지 → 기동 약 38~45 s). 태깅 확인이 1회차만 yes, 2~4회차 "0/20"(프레임은 캡처됐으나 태그 없음).
 - 원인: dratsn의 NRI 플러그인이 containerd 연결이 끊기면 1초 간격 10회 재시도 후 영구 포기한다(`pkg/nri/hooks.go` Run, 로그 "NRI plugin gave up after 10 attempts"). containerd를 40 s 넘게 멈추면 그 노드의 플러그인이 다시 붙지 않아, 이후 그 노드에 올라오는 요구 Pod의 eBPF 맵(tx_flows)이 채워지지 않는다. 프레임은 일반 CNI 경로(호스트 SNAT, 태그 없음)로 나간다. 2회차부터는 직전 회차에서 정지됐던 노드로 재배치되므로 실패했다.
 
-특이 사항 (범위 밖, 기록만 함)
-- F-E3-1 NRI 재연결 포기: 위 원인. 코드 수정(`pkg/`)은 사용자 확인 없이 하지 않는다. 실험 절차에서는 복구 단계에 "해당 노드 dratsn 데몬 Pod 재시작"을 넣어 우회했다(운영자 조치에 해당). 논문의 "유지" 주장은 이 조치를 전제로 한다는 것을 한정으로 적어야 한다. 수정 방향(참고): 재시도 횟수 제한을 없애고 지수 백오프로 계속 재연결.
-- F-E3-2 맵 항목 잔류: 노드가 멈춘 동안 삭제된 Pod의 tx_flows 항목이 복구 뒤에도 남는다. 데몬 재시작 후 NRI Synchronize도 지우지 못한다(체크포인트 기록이 kubelet 복구 때 claim unprepare로 먼저 지워지는 것으로 추정). 회차마다 정지 노드에 1개씩 쌓인다(`x_tx_flows_after` 열). 맵 크기 1024라 실험에는 지장 없음. 같은 Pod IP를 나중에 다른 Pod가 받아 같은 목적지로 보내면 그 Pod의 프레임이 태깅될 수 있다(잠재적 정책 누수). 수정하지 않고 기록.
+특이 사항 (당시 범위 밖이라 기록만 함, 2026-12-14 해결: 아래 "수정과 재실행")
+- F-E3-1 NRI 재연결 포기 — **해결**(3b3a828): 재시도 횟수 제한을 없애고 1 s~30 s 지수 백오프로 계속 재연결, 재연결 때마다 runtime의 Synchronize로 다시 맞춘다. 당시 기록: 위 원인. 코드 수정(`pkg/`)은 사용자 확인 없이 하지 않는다. 실험 절차에서는 복구 단계에 "해당 노드 dratsn 데몬 Pod 재시작"을 넣어 우회했다(운영자 조치에 해당). 논문의 "유지" 주장은 이 조치를 전제로 한다는 것을 한정으로 적어야 한다. 수정 방향(참고): 재시도 횟수 제한을 없애고 지수 백오프로 계속 재연결.
+- F-E3-2 맵 항목 잔류 — **해결**(59d8833, ab271b9): claim unprepare 때 그 Pod의 맵 항목·링크를 지우고, 시작·재연결 때 멈춘 sandbox와 주인 없는 항목을 정리한다. 확인된 원인은 추정과 달랐다(아래). 당시 기록: 노드가 멈춘 동안 삭제된 Pod의 tx_flows 항목이 복구 뒤에도 남는다. 데몬 재시작 후 NRI Synchronize도 지우지 못한다(체크포인트 기록이 kubelet 복구 때 claim unprepare로 먼저 지워지는 것으로 추정). 회차마다 정지 노드에 1개씩 쌓인다(`x_tx_flows_after` 열). 맵 크기 1024라 실험에는 지장 없음. 같은 Pod IP를 나중에 다른 Pod가 받아 같은 목적지로 보내면 그 Pod의 프레임이 태깅될 수 있다(잠재적 정책 누수). 수정하지 않고 기록.
 
 예비 실행 2 (우회 적용, 4회, `results/pilot2`, 논문 미사용)
 - 4/4 스트림 노드, 4/4 태깅 yes. 라벨 구성은 P가 스트림 노드일 때 스트림 노드, P=w3일 때 w3. 정지 → 기동 약 38~41 s, 그중 NotReady 감지가 약 37 s. 회차당 약 53 s.
 
-본 실행: 2026-12-11 08:27~09:58, 100회, `results/paper4`. 실패·제외 회차 없음, 복구 실패 0.
+본 실행(수정 전, 데몬 재시작 우회 포함): 2026-12-11 08:27~09:58, 100회. 원래 `results/paper4`였고 2026-12-14 재실행 때 `results/paper4-restart`로 옮겼다(논문 미사용). 실패·제외 회차 없음, 복구 실패 0.
 - 재배치 대상: dratsn 100/100 스트림 노드(w1 50, w2 50; 실패율 95% 상한 2.95%), 태깅 100/100 yes(상한 2.95%). label은 P가 스트림 노드일 때 50/50 스트림 노드, P=w3일 때 50/50 w3 → 스트림 노드 50/100.
 - 정지 → 기동(Ready): dratsn 평균 39.56 s(95% CI 39.01~40.12, p50 39.06, p90 43.47), label 39.42 s. 거의 전부가 NotReady 감지(평균 37.67 s, node-monitor-grace-period 40 s에 해당).
 - 구간 차이: 축출 → 스케줄이 dratsn 0.128 s, label 0.046 s(DRA 할당 약 80 ms 추가). 스케줄 → 기동 1.47 s / 1.41 s.
 - NotReady → 축출 최대 10.2 s 한 회(나머지 p90 0.32 s). taint 관리자 지연으로 보이며 두 구성 같은 회차라 구성 차이 아님. 제외하지 않음.
 - C2: 기동 시간 CV 7.1%(dratsn), 7.0%(label) → 필요 8회, 충족.
 - F-E3-2 확인: 정지 노드의 tx_flows 항목이 4에서 91까지 늘었다. 실험 뒤에도 w1/w2 맵에 잔류 항목이 남은 채로 E4 이후를 진행한다(E3 태깅이 100% 유지되어 이후 실험의 태깅에 영향 없다고 판단).
+
+### 수정과 재실행 (2026-12-14, 사용자 결정)
+
+사용자 결정: 이 작업에 한해 `pkg/`, `cmd/` 수정 허용, `bpf/`는 수정하지 않는다. F-E3-1, F-E3-2를 코드로 고치고 데몬 재시작 우회 없이 E3을 다시 실행한다.
+
+수정 (문제당 커밋 하나, F-E3-2는 수동 확인에서 부족이 드러나 커밋 하나를 더함)
+- 3b3a828 F-E3-1 (`pkg/nri/hooks.go` +47/−10): Run이 재시도 횟수 제한 없이 1 s부터 두 배씩, 최대 30 s 간격으로 재연결한다. 연결이 끊기면 "NRI connection lost; reconnecting", 실패마다 시도 횟수와 다음 간격, 성공하면 "NRI reconnected after N failed attempt(s)"를 남긴다. 재등록 때 runtime이 Synchronize를 보내므로 상태를 다시 맞춘다.
+- 59d8833 F-E3-2 (`pkg/nri/hooks.go` +32/−3, `pkg/nri/sweep.go` 131줄 신규, `pkg/ebpf/loader.go` +21, `pkg/ebpf/maps_ops.go` +29, 테스트 `pkg/nri/sweep_test.go` 54줄): Synchronize에서 netns가 없어진(멈춘) sandbox를 살아 있는 Pod로 보지 않고 데이터 플레인만 내린다(체크포인트는 unprepare를 위해 둔다). 이어서 tx_flows, rx_flows 전체와 고정된 tcx/veth 링크를 체크포인트의 살아 있는 Pod와 비교해, 주인 IP가 지금 실행 중인 Pod에 없고 모든 실행 Pod의 IP를 알 때만 지운다. 판단 근거가 불확실하면(IP가 실행 중 Pod 것이거나 IP 모르는 Pod가 있음) 로그만 남긴다. xdp_devmap은 ifindex 키라 Pod와 대응이 불확실해 건드리지 않았다.
+- ab271b9 F-E3-2 보강 (`pkg/dra/driver.go` +9, `pkg/nri/hooks.go` +13, `cmd/kubeletplugin/main.go` +4): claim unprepare 때 체크포인트 기록을 지우기 전에 그 Pod의 맵 항목과 링크를 내린다.
+- 테스트 제외 합계 약 270줄로 지시의 "약 200줄"을 넘었다(59d8833 시점에 사용자에게 보고, 진행 승인). `bpf/` 변경 없음.
+
+F-E3-2의 확인된 원인 (추정과 다름)
+- 추정은 "체크포인트 기록이 unprepare로 먼저 지워져 Synchronize가 못 지움"이었다. 2026-12-11 E3 100회차(w2)의 로그로 확인한 실제 순서: NRI가 끊긴 동안 kubelet이 삭제된 Pod의 sandbox를 멈춤(정지 훅 놓침) → 데몬 재시작 뒤 Synchronize가 runtime이 나열한 멈춘 sandbox를 살아 있는 Pod로 보고 항목을 다시 씀 → 약 57 s 뒤 unprepare가 체크포인트 기록을 지움 → 이어진 RemovePodSandbox 훅은 기록이 없어 아무것도 지우지 못함.
+- 추가로, 59d8833만 배포한 상태의 수동 확인에서 누수가 계속됐다. containerd v2.1.3의 NRI 어댑터는 sandbox 상태를 메모리에만 두고(RunPodSandbox 때만 기록) 재시작 뒤 동기화에서 복원하지 않아, 재시작 전부터 있던 sandbox에는 StopPodSandbox/RemovePodSandbox 훅을 아예 보내지 않는다. 그래서 claim unprepare를 확실한 해제 신호로 쓰도록 ab271b9를 더했다(사용자 승인).
+
+배포
+- 이미지 `192.168.110.11:30500/dratsn-driver:ab271b9`(`:dev`와 같은 다이제스트). DaemonSet Pod 4개(w1, w2, w3, m1) 모두 이 이미지로 기동 확인.
+- 59d8833 배포 때 시작 정리가 기존 잔류분을 지웠다: w1 tx_flows 41개, tcx 링크 53개, w2 tx_flows 91개, tcx 링크 101개. 당시 살아 있던 mock-vplc의 항목(TX 2, RX 2, 링크 1/1)은 남았다.
+
+수동 확인 (w2, ab271b9)
+- kubelet, containerd 70 s 정지 후 시작, 드라이버 Pod 재시작 없음(재시작 횟수 0). 정지 중 요구 Pod fix-a가 +44 s에 축출됨.
+- 로그: "NRI reconnected after 7 failed attempt(s)", Synchronize가 fix-a의 멈춘 sandbox를 감지해 데이터 플레인을 내림, unprepare에서 "released data plane of pod …". 복구 뒤 w2 tx_flows 0.
+- 새 요구 Pod fix-b: 20/20 프레임 VLAN 200/PCP 6(목적지 192.168.1.11:4840, SNAT 192.168.1.2). fix-b 삭제 뒤 w2 tx_flows 0.
+- 사고: 첫 수동 확인 스크립트가 fix-a의 삭제 표시를 기다리다 멈춰(Pod가 바로 사라져 조건이 오지 않음) w2가 약 10분(21:25:40~21:35:41 UTC) 정지됐다. 그 사이 w2의 Pod 약 11개가 축출·재생성됐고 모두 Running으로 돌아왔다. 대기를 70 s 상한, "사라짐 또는 삭제 표시"로 고쳐 다시 확인했다.
+
+회귀 확인
+- `tests/` 스모크: phase 1 6 pass, phase 2 6 pass, phase 3 w1 5 pass 1 skip, w2 3 pass 3 skip(w2에 TX Pod 없음), phase 5 1 skip(tsn-scheduler 없음). 실패 0.
+- E4 예비(`e4_tagging/results/pilot-fix`, 1회 × 200프레임, 논문 미사용): 8개 흐름 모두 위반 0, 누락 0. RX OT Pod 도달 200/200.
+- E4~E6은 다시 실행하지 않는다. 태깅·수신 경로(`bpf/`)는 바뀌지 않았고, 바뀐 것은 NRI 재연결과 Pod 해제·정리 시점뿐이다. 위 스모크와 E4 예비가 이를 뒷받침한다.
+
+E3 절차 변경 (`failover.py`)
+- 복구 단계에서 "해당 노드 dratsn 데몬 Pod 재시작"을 뺐다. 나머지 절차·설정은 그대로.
+- 복구 뒤 X의 tx_flows 항목 수가 X에 남은 요구 Pod 수와 같아질 때까지 최대 180 s(`FLOW_WAIT`) 기다린 뒤 기록. 회차마다 정지 전 항목 수(`x_tx_flows_before`)도 기록.
+- 중단 규칙: 재배치 실패(dratsn Pod가 스트림 노드가 아님), 태깅 실패, 맵 항목 증가(복구 뒤 항목 수 > X의 요구 Pod 수)가 하나라도 나오면 그 회차에서 멈춘다. 예비 실행 뒤 처음 규칙(after > before − 1)이 너무 느슨해(직전 회차 항목이 남아 before가 2인 경우) 지금 규칙으로 바꿨다. 예비 결과(after 모두 0)는 새 규칙도 만족한다.
+- 이전 본 실행을 `results/paper4-restart`로 옮긴 이유: 데몬 재시작 우회가 들어간 결과라, 우회 없는 재실행을 `paper4`에 두고 논문은 그것을 쓴다.
+- mock-vplc 삭제: E4 예비가 w1에 mock-vplc를 다시 띄워 w1 장치 4개를 모두 잡고 있어 첫 E3 예비가 "pods did not settle on alpha-w1"로 실패했다. 원래 E3도 mock-vplc 없이 돌았으므로 지우고 다시 실행했다(실패한 예비 디렉터리는 저장소 밖으로 옮김). E4~E6의 run.sh는 필요하면 다시 띄운다.
+
+예비 실행 (수정 후, 4회, `results/pilot-fix`, 논문 미사용)
+- 4/4 스트림 노드, 4/4 태깅 yes(20/20). 정지 → 기동 약 44~47 s. 복구 소요 63~123 s. x_tx_flows_after 4회 모두 0(before 1, 1, 2, 1).
+
+본 실행 (수정 후, 데몬 재시작 없음): 2026-12-13 22:12 ~ 2026-12-14 01:02 UTC, 100회, 커밋 ab271b9, `results/paper4`. 중단·실패·제외 회차 없음, 복구 실패 0.
+- 재배치 대상: dratsn 100/100 스트림 노드(w1 50, w2 50; 실패율 95% 상한 2.95%), 태깅 100/100 yes(상한 2.95%). label은 P가 스트림 노드일 때 50/50 스트림 노드, P=w3일 때 50/50 w3 → 50/100.
+- 정지 → 기동(Ready): dratsn 평균 41.31 s(95% CI 40.37~42.25, p50 41.98, p90 47.42), label 41.20 s. 대부분 NotReady 감지(평균 39.46 s).
+- 구간: 축출 → 스케줄 dratsn 0.123 s, label 0.045 s(DRA 할당 약 80 ms). 스케줄 → 기동 1.41 s / 1.38 s. NotReady → 축출 최대 10.1 s 한 회(이전 실행과 같은 양상, 두 구성 같은 회차).
+- C2: CV 11.4%(두 구성) → 필요 21/20회, 충족.
+- 맵 항목: x_tx_flows_after 200행(두 구성) 모두 0. x_tx_flows_before는 1(108행) 또는 2(92행). 2는 직전에 다른 노드에서 옮겨 온 dratsn Pod의 항목이 X에 아직 있는 경우로, 복구 뒤에는 남지 않는다. 증가 없음.
+- 복구 소요 중앙값 103 s(이전 실행 49 s). 데몬 재시작 대신 kubelet의 claim unprepare(시작 뒤 약 60 s)와 맵 정리를 기다리기 때문.
+- 이전 실행(paper4-restart)과 비교: 재배치·태깅 결과 같음. 정지 → 기동 평균 39.56 → 41.31 s는 NotReady 감지 시점 차이(37.67 → 39.46 s)이고 DRA 경로 구간(축출 → 기동)은 비슷하다.
 
 ## E4. 태깅과 수신
 
