@@ -48,5 +48,5 @@ EXPS 기본값은 없다. E3은 워커의 kubelet·containerd를 멈추고 E4~E6
   어떤 실행이 왜 대체됐는지는 각 실험 README.md와 `paper/procedures.md`에 있다.
 - pcap 등 큰 원시 파일은 커밋하지 않는다(`.gitignore`).
 
-이전 그림용 실험(fig_placement, fig_scale, fig_tagging, fig_mixed, fig_regime, kind)은 정리했다.
+이전 그림용 실험(fig_placement, fig_scale, fig_tagging)은 정리했다. `kind/`, `fig_regime/`, `fig_mixed/`는 Isaac Sim 라이브 연동(isaac-sim/exts/dratsn.live)용으로 남긴다. 논문 실험에는 쓰지 않는다(논문 실험은 모두 실제 클러스터에서 E0~E6으로 한다). `kind create cluster`는 ~/.kube/config의 현재 컨텍스트를 kind로 바꾸므로, 만든 뒤 alpha 컨텍스트로 되돌린다.
 필요하면 태그 `pre-cleanup-20261214`에서 꺼낸다.
