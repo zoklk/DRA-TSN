@@ -10,7 +10,7 @@ DRA-TSN 요구 Pod는 100회 모두 스트림이 있는 노드(alpha-w1 53회, a
 
 ## fig_e3_failover (E3)
 
-노드를 멈춘 뒤 DRA-TSN Pod는 100회 모두 스트림 노드로 다시 배치되었고(태깅 100/100), baseline은 50/100회만 스트림 노드로 갔다. 정지부터 새 Pod Ready까지 평균 41.31 s(DRA-TSN), 41.20 s(baseline) 중 39.46 s가 Kubernetes 기본 설정(node-monitor-grace-period 40s)에 따른 이상 감지이고, 두 구성의 차이는 주로 스케줄 구간(DRA-TSN 123 ms, baseline 45 ms)에 있다(단계별 시간은 표). 구성마다 100회 kubelet과 containerd를 정지했으며, baseline은 노드 라벨과 nodeSelector로 TSN 노드를 지정한 Pod이다.
+노드를 멈춘 뒤 DRA-TSN Pod는 100회 모두 스트림 노드로 다시 배치되었고(태깅 100/100), baseline은 50/100회만 스트림 노드로 갔다. 정지부터 새 Pod Ready까지 평균 41.31 s(DRA-TSN), 41.20 s(baseline) 중 39.46 s는 Kubernetes 기본 설정(grace period 40 s)에 따른 이상 감지이고, 감지 뒤 구간은 DRA-TSN 1.85 s, baseline 1.73 s로 차이는 주로 스케줄(DRA-TSN 123 ms, baseline 45 ms)에 있다(단계별 시간은 표). 구성마다 100회 kubelet과 containerd를 정지했으며, baseline은 노드 라벨과 nodeSelector로 TSN 노드를 지정한 Pod이다.
 
 ## fig_e5_overhead (E5)
 

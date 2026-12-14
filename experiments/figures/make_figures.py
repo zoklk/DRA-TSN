@@ -273,8 +273,9 @@ def fig_e2(e2):
 
 
 def fig_e3(e3):
+    from matplotlib.legend_handler import HandlerTuple
     A = e3["arms"]
-    fig, ax = plt.subplots(figsize=(W1, 2.3), layout="constrained")
+    fig, (ax, a2) = plt.subplots(1, 2, figsize=(W2, 2.4), layout="constrained", gridspec_kw={"width_ratios": [1, 1.3]})
     x = np.arange(2); w = 0.36
     ax.set_ylim(0, max(A[a]["n"] for a in A) * 1.3)
     for k, a in enumerate(("dratsn", "label")):
@@ -282,9 +283,25 @@ def fig_e3(e3):
         ax.bar(x + (k - 0.5) * w, v, w, color=COL[a], lw=0, label=NAME[a])
         _bar_values(ax, x + (k - 0.5) * w, v)
     ax.set_xticks(x, ["stream node", "node without\nstream"]); ax.set_xlim(-0.5, 1.5)
-    ax.set_ylabel("re-placements"); ax.set_title("Re-placement target")
+    ax.set_ylabel("re-placements"); ax.set_title("(a) Re-placement target")
     ax.legend(frameon=False, loc="upper right", ncol=2, handlelength=1.2, borderaxespad=0.1)
     grid(ax)
+    # (b) mean time from node stop: detection, then eviction + scheduling + start
+    Y = {"dratsn": 1, "label": 0}
+    for a in ("dratsn", "label"):
+        det = A[a]["seg"]["detect"]["mean"]
+        aft = sum(A[a]["seg"][k]["mean"] for k in ("evict", "schedule", "start"))
+        a2.barh(Y[a], det, height=0.55, color=GREY_BG, lw=0)
+        a2.barh(Y[a], aft, left=det, height=0.55, color=COL[a], lw=0)
+        a2.text(det / 2, Y[a], f"{det:.1f} s", ha="center", va="center")
+        a2.text(det + aft + 0.5, Y[a], f"+{aft:.2f} s", ha="left", va="center")
+    a2.set_yticks([1, 0], ["DRA-TSN", "baseline"]); a2.set_ylim(-0.6, 1.9)
+    a2.set_xlim(0, 45); a2.set_xticks(np.arange(0, 46, 5))
+    a2.set_xlabel("mean time from node stop (s)"); a2.set_title("(b) Time to recover")
+    h = [Patch(color=GREY_BG, lw=0), (Patch(color=BLUE, lw=0), Patch(color=GREY, lw=0))]
+    a2.legend(h, ["detection", "after detection"], handler_map={tuple: HandlerTuple(ndivide=None, pad=0)},
+              frameon=False, loc="upper left", ncol=2, handlelength=2.0, borderaxespad=0.1)
+    grid(a2, "x")
     save(fig, "fig_e3_failover")
 
 
@@ -392,7 +409,7 @@ def tables(e1, e2, e3, e4, e5, e6):
          f"KWOK 클러스터에서 Pod 10개를 한꺼번에 만들어 칸마다 {n2} 반복했고, 점은 평균과 95% 신뢰구간, 선은 회차 전체에 대한 최소제곱 적합이며 baseline은 장치 요구가 없는 Pod이다.", "",
          "## fig_e3_failover (E3)", "",
          f"노드를 멈춘 뒤 DRA-TSN Pod는 {A['dratsn']['n']}회 모두 스트림 노드로 다시 배치되었고(태깅 {A['dratsn']['tagged']}/{A['dratsn']['n']}), baseline은 {A['label']['on']}/{A['label']['n']}회만 스트림 노드로 갔다. "
-         f"정지부터 새 Pod Ready까지 평균 {A['dratsn']['ready']['mean']:.2f} s(DRA-TSN), {A['label']['ready']['mean']:.2f} s(baseline) 중 {sd['detect']['mean']:.2f} s가 Kubernetes 기본 설정(node-monitor-grace-period {g})에 따른 이상 감지이고, 두 구성의 차이는 주로 스케줄 구간(DRA-TSN {sd['schedule']['mean']*1000:.0f} ms, baseline {sl3['schedule']['mean']*1000:.0f} ms)에 있다(단계별 시간은 표). "
+         f"정지부터 새 Pod Ready까지 평균 {A['dratsn']['ready']['mean']:.2f} s(DRA-TSN), {A['label']['ready']['mean']:.2f} s(baseline) 중 {sd['detect']['mean']:.2f} s는 Kubernetes 기본 설정(grace period {g.rstrip('s')} s)에 따른 이상 감지이고, 감지 뒤 구간은 DRA-TSN {sum(sd[k]['mean'] for k in ('evict', 'schedule', 'start')):.2f} s, baseline {sum(sl3[k]['mean'] for k in ('evict', 'schedule', 'start')):.2f} s로 차이는 주로 스케줄(DRA-TSN {sd['schedule']['mean']*1000:.0f} ms, baseline {sl3['schedule']['mean']*1000:.0f} ms)에 있다(단계별 시간은 표). "
          f"구성마다 {A['dratsn']['n']}회 kubelet과 containerd를 정지했으며, baseline은 노드 라벨과 nodeSelector로 TSN 노드를 지정한 Pod이다.", "",
          "## fig_e5_overhead (E5)", "",
          f"Pod → NIC 시간 p50의 차이(DRA-TSN − baseline)는 {', '.join(f'{v:.2f}' for v in d5).replace('-', '−')} µs(속도 {', '.join(fmt_int(r) for r in e5['rates'])} 프레임/초)로 DRA-TSN 스트림 경로가 더 짧았고, eBPF 태깅·전달 구간은 p50 {', '.join(f'{e5['seg'][('t1-t2', r)]:.2f}' for r in e5['rates'])} µs였다. "
