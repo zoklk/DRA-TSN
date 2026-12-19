@@ -39,7 +39,7 @@ FS, FS_TICK = 8, 7                    # axis labels / ticks, legends and value l
 # blue/grey of thesis_colors.py: DRA-TSN blue, the comparison orange. Series
 # differ in colour and in marker/hatch, and blue and orange differ in lightness,
 # so a greyscale print keeps them apart.
-P_BLUE, P_ORANGE, P_SKY, P_VERM, P_GREEN = "#0072B2", "#E69F00", "#56B4E9", "#D55E00", "#009E73"
+P_BLUE, P_ORANGE, P_SKY, P_VERM = "#0072B2", "#E69F00", "#56B4E9", "#D55E00"
 GRIDC = "#DDDDDD"
 
 
@@ -349,7 +349,7 @@ def fig_e3(e3):
 def fig_e5(e5):
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(FIG_W, 4.2), layout="constrained")
     rates = e5["rates"]; x = np.arange(len(rates)); w = 0.26
-    paths = [("noprog", "no eBPF", P_ORANGE, "////"), ("cni", "claimed pod, non-stream traffic", P_GREEN, "...."),
+    paths = [("noprog", "no eBPF", P_ORANGE, "////"), ("cni", "claimed pod, non-stream traffic", "white", "...."),
              ("tsn", "DRA-TSN stream", P_BLUE, "")]
     for i, (p, lab, col, ht) in enumerate(paths):
         xs = x + (i - 1) * w
