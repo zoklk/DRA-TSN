@@ -39,7 +39,7 @@ FS, FS_TICK = 8, 7                    # axis labels / ticks, legends and value l
 # blue/grey of thesis_colors.py: DRA-TSN blue, the comparison orange. Series
 # differ in colour and in marker/hatch, and blue and orange differ in lightness,
 # so a greyscale print keeps them apart.
-P_BLUE, P_ORANGE, P_SKY, P_VERM, P_GREEN, P_YELLOW = "#0072B2", "#E69F00", "#56B4E9", "#D55E00", "#009E73", "#F0E442"
+P_BLUE, P_ORANGE, P_SKY, P_VERM, P_GREEN = "#0072B2", "#E69F00", "#56B4E9", "#D55E00", "#009E73"
 GRIDC = "#DDDDDD"
 
 
@@ -362,8 +362,8 @@ def fig_e5(e5):
     h, l = a1.get_legend_handles_labels(); order = [1, 2, 3, 0]
     a1.legend([h[i] for i in order], [l[i] for i in order], loc="upper right", ncol=1, handlelength=1.6, borderpad=0.4)
     panel(a1, "a")
-    segs = [("t0-t1", "pod → veth", P_YELLOW, "...."), ("t1-t2", "eBPF tag + redirect", P_BLUE, ""),
-            ("t2-t_nic", "NIC hook → tap", P_SKY, "\\\\")]
+    segs = [("t0-t1", "pod → veth", "white", "...."), ("t1-t2", "eBPF tag + redirect", P_BLUE, ""),
+            ("t2-t_nic", "NIC hook → tap", "white", "\\\\\\")]
     bottom = np.zeros(len(rates))
     for k, lab, col, ht in segs:
         v = np.array([e5["seg"][(k, r)] for r in rates])
