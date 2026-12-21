@@ -32,9 +32,27 @@ struct {
 	__uint(pinning, LIBBPF_PIN_BY_NAME);
 } tx_ts SEC(".maps");
 
+#ifdef TSN_TS_IN
+// E5 measurement build only (-DTSN_TS_IN; the deployed build has no such map and
+// no extra code). t_in = time tsn_tx was entered, for probe frames whether or not
+// they match a tx_flows entry, keyed by probe seq like tx_ts. A separate map
+// rather than a new tx_ts_sample field so the pinned tx_ts layout stays the same
+// in both builds (a pinned map with a different value size fails the driver load).
+struct {
+	__uint(type, BPF_MAP_TYPE_ARRAY);
+	__type(key, __u32);
+	__type(value, __u64);
+	__uint(max_entries, TS_MAX_SAMPLES);
+	__uint(pinning, LIBBPF_PIN_BY_NAME);
+} tx_ts_in SEC(".maps");
+#endif
+
 SEC("tcx/ingress")
 int tsn_tx(struct __sk_buff *skb)
 {
+#ifdef TSN_TS_IN
+	__u64 t_in = bpf_ktime_get_tai_ns(); // read on entry, before any parsing
+#endif
 	void *data = (void *)(long)skb->data;
 	void *data_end = (void *)(long)skb->data_end;
 
@@ -56,6 +74,17 @@ int tsn_tx(struct __sk_buff *skb)
 	struct udphdr *udph = (void *)iph + ihl;
 	if ((void *)(udph + 1) > data_end)
 		return TCX_NEXT;
+
+#ifdef TSN_TS_IN
+	{
+		__u32 in_seq;
+		if (ts_probe_seq((void *)(udph + 1), data_end, &in_seq)) {
+			__u64 *tin = bpf_map_lookup_elem(&tx_ts_in, &in_seq);
+			if (tin)
+				*tin = t_in;
+		}
+	}
+#endif
 
 	struct tx_key key = {
 		.src_ip   = iph->saddr,

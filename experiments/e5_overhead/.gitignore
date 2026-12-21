@@ -1,0 +1,3 @@
+tinload/tinload
+tin/*.o
+mock-vplc/mock_vplc

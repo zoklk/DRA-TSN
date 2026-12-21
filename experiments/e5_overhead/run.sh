@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# E5 (paper4): eBPF data-plane overhead on the TSN node (alpha-w1).
-# Spec: paper/experiments.md E5, details in paper/procedures.md E5.
-#   measurement 1/2: per-frame t0 (pod) -> t1 (veth eBPF) -> t2 (NIC-egress eBPF)
-#                    -> t_nic (NIC tap), paths tsn / cni / noprog   (e5.py)
-#   measurement 3:   BPF run_time_ns / run_cnt per program            (e5.py)
-#   measurement 4:   CPU (mpstat, sender user/sys time)               (e5.py)
-#   software-vs-hardware NIC stamp cross-check at low rate            (hwcheck phase)
-# Needs SSH_PASS in the environment.
+# E5 (paper5 re-run): eBPF data-plane overhead on the TSN node (alpha-w1).
+# Spec: paper/experiments.md "E5 재실험", details in paper/procedures.md E5.
+#   MODE=A    time: measurement build of the driver (-DTSN_TS_IN), bpf_stats 0,
+#             per-frame t0 -> t_in -> t1 -> t2 -> t_nic; the claimless pod's veth
+#             gets the measurement-only probe e5_tin for its t_in (attached here,
+#             detached on exit)
+#   MODE=B    CPU: deployed build, bpf_stats 1 during the run (restored on exit)
+#   MODE=COST like B on the measurement build (instrumentation cost)
+#   software-vs-hardware NIC stamp cross-check (paper4 only; SKIP_HW=1 for paper5)
+# The script checks that the tsn_tx on mock-vplc's veth is the build the mode needs.
+# Needs SSH_PASS in the environment. (paper4 used this script at commit bf9ac19.)
 #
-# Output: results/<RUN>/{meta.csv, hwcheck.csv, run.env, summary.md}, raw/ (gitignored)
-# Usage:  RUNS=5 RATES="100 1000 10000" COUNT=10000 RUN=paper4 ./run.sh
-#         SKIP_HW=1 to skip the hardware cross-check; HW_ONLY=1 to run only it.
+# Output: results/<RUN>/{meta_a.csv, meta_b.csv, run.env, summary.md}, raw/ (gitignored)
+# Usage:  MODE=A RUNS=5 RATES="100 500 1000 2000 5000 10000" COUNT=10000 RUN=paper5 SKIP_HW=1 ./run.sh
 set -u
 cd "$(dirname "$0")"
 . ../lib.sh
@@ -26,7 +28,10 @@ require tshark || { summary; exit 1; }
 hdr "e5_overhead (RUNS=$RUNS RATES=$RATES COUNT=$COUNT -> $OUT)"
 [ -x mock-vplc/mock_vplc ] || (cd mock-vplc && make >/dev/null) || die "build mock_vplc failed"
 node_ssh "$NODE_IP" "mkdir -p /tmp/e5"
-for f in node/dump_ts.py node/bpfstats.py node/hwcheck.py; do node_scp "$f" "$SSH_USER@$NODE_IP:/tmp/e5/"; done
+: "${MODE:=A}"; : "${PATHS:=tsn cni noprog}"; export MODE
+[ -f tin/tin_probe.o ] || make -C tin >/dev/null || die "build tin_probe.o failed"
+(cd ../.. && CGO_ENABLED=0 go build -o experiments/e5_overhead/tinload/tinload ./experiments/e5_overhead/tinload) || die "build tinload failed"
+for f in node/dump_ts.py node/bpfstats.py node/buildcheck.py node/hwcheck.py tin/tin_probe.o tinload/tinload; do node_scp "$f" "$SSH_USER@$NODE_IP:/tmp/e5/"; done
 
 if [ "${HW_ONLY:-0}" != 1 ]; then
   ensure_ns
@@ -42,22 +47,43 @@ if [ "${HW_ONLY:-0}" != 1 ]; then
   sleep 3
   TAI_OFF_NS="$(node_ssh "$NODE_IP" "python3 -c 'import time; print(round((time.clock_gettime_ns(time.CLOCK_TAI) - time.clock_gettime_ns(time.CLOCK_REALTIME)) / 1e9) * 1000000000)'")"
   export TAI_OFF_NS
+  veth_of() { local i; i="$(k exec -n "$NS" "$1" -- cat /sys/class/net/eth0/iflink | tr -d '\r')"; node_ssh "$NODE_IP" "ip -o link show | awk -F': ' '\$1==$i {sub(/@.*/,\"\",\$2); print \$2}'"; }
+  TSN_VETH="$(veth_of mock-vplc)"; BASE_VETH="$(veth_of vplc-baseline)"
+  BUILD="$(node_sudo "$NODE_IP" "python3 /tmp/e5/buildcheck.py $TSN_VETH")"
+  WANT=meas; [ "$MODE" = B ] && WANT=deploy
+  [ "$BUILD" = "$WANT" ] || { fail "tsn_tx on $TSN_VETH is '$BUILD', MODE=$MODE needs '$WANT'"; summary; exit 1; }
+  pass "tsn_tx on $TSN_VETH: $BUILD build (MODE=$MODE)"
   BPF_STATS_OLD="$(node_sudo "$NODE_IP" "sysctl -n kernel.bpf_stats_enabled")"
-  node_sudo "$NODE_IP" "sysctl -q -w kernel.bpf_stats_enabled=1"
-  trap 'node_sudo "$NODE_IP" "sysctl -q -w kernel.bpf_stats_enabled=$BPF_STATS_OLD"' EXIT
+  STATS=0; [ "$MODE" != A ] && STATS=1
+  node_sudo "$NODE_IP" "sysctl -q -w kernel.bpf_stats_enabled=$STATS"
+  TIN_PIN=/sys/fs/bpf/e5_tin_link
+  cleanup() {
+    node_sudo "$NODE_IP" "sysctl -q -w kernel.bpf_stats_enabled=$BPF_STATS_OLD"
+    [ "$MODE" = A ] && node_sudo "$NODE_IP" "[ -e $TIN_PIN ] && /tmp/e5/tinload detach $TIN_PIN"
+  }
+  trap cleanup EXIT
+  if [ "$MODE" = A ]; then
+    node_sudo "$NODE_IP" "[ -e $TIN_PIN ] && /tmp/e5/tinload detach $TIN_PIN; /tmp/e5/tinload attach /tmp/e5/tin_probe.o $BASE_VETH $TIN_PIN" \
+      || { fail "attach e5_tin on $BASE_VETH"; summary; exit 1; }
+    pass "e5_tin attached on $BASE_VETH (TCX HEAD ingress)"
+  fi
   {
     echo "date=$(date -Is)"; echo "runs=$RUNS"; echo "first_run=$FIRST_RUN"; echo "rates=$RATES"; echo "count=$COUNT"
     echo "commit=$(git rev-parse --short HEAD)"; echo "context=$(kubectl config current-context)"
     echo "node=$TSN_NODE"; echo "kernel=$(node_ssh "$NODE_IP" uname -r)"
     echo "nic=$(node_ssh "$NODE_IP" "ethtool -i $TSN_IFACE | head -2 | tr '\n' ' '")"
     echo "cmdline=$(node_ssh "$NODE_IP" cat /proc/cmdline)"
-    echo "tai_off_ns=$TAI_OFF_NS"; echo "bpf_stats_before=$BPF_STATS_OLD"
+    echo "tai_off_ns=$TAI_OFF_NS"; echo "bpf_stats_before=$BPF_STATS_OLD"; echo "bpf_stats=$STATS"
+    echo "mode=$MODE"; echo "build=$BUILD"; echo "paths=$PATHS"; echo "tsn_veth=$TSN_VETH"; echo "base_veth=$BASE_VETH"
+    echo "driver_image=$(k get ds dratsn -n kube-system -o jsonpath='{.spec.template.spec.containers[0].image}')"
+    echo "driver_image_id=$(k get pod -n kube-system -l app=dratsn --field-selector spec.nodeName=$TSN_NODE -o jsonpath='{.items[0].status.containerStatuses[0].imageID}')"
     echo "tsn_pod=mock-vplc (claim tsn-cell-a-arms, Guaranteed cpu 2)"; echo "noprog_pod=vplc-baseline (no claim, Guaranteed cpu 2)"
     echo "mock_vplc_sha256=$(sha256sum mock-vplc/mock_vplc | cut -c1-16)"
   } > "$OUT/run.env.tmp"
-  [ -f "$OUT/run.env" ] && cat "$OUT/run.env.tmp" | sed 's/^/next_/' >> "$OUT/run.env" || mv "$OUT/run.env.tmp" "$OUT/run.env"
+  ENVF="$OUT/run.env"; [ "$MODE" != A ] && ENVF="$OUT/run_$(echo "$MODE" | tr A-Z a-z).env"
+  [ -f "$ENVF" ] && sed 's/^/next_/' "$OUT/run.env.tmp" >> "$ENVF" || mv "$OUT/run.env.tmp" "$ENVF"
   rm -f "$OUT/run.env.tmp"
-  "$EXP_PY" e5.py "$OUT" "$RUNS" "$RATES" || fail "e5.py failed"
+  "$EXP_PY" e5.py "$OUT" "$RUNS" "$RATES" "$PATHS" || fail "e5.py failed"
 fi
 
 if [ "${SKIP_HW:-0}" != 1 ]; then
@@ -74,5 +100,5 @@ if [ "${SKIP_HW:-0}" != 1 ]; then
   node_ssh "$NODE_IP" "cat /tmp/e5/hw.err"
   "$EXP_PY" hwjoin.py "$OUT" && pass "hwcheck -> $OUT/hwcheck.csv"
 fi
-[ -f summarize.py ] && "$EXP_PY" summarize.py "$OUT" && pass "summary -> $OUT/summary.md"
+[ "${SKIP_SUMMARY:-0}" != 1 ] && [ -f summarize.py ] && "$EXP_PY" summarize.py "$OUT" && pass "summary -> $OUT/summary.md"
 summary
