@@ -14,7 +14,7 @@ DRA-TSN 요구 Pod는 100회 모두 스트림이 있는 노드(alpha-w1 53회, a
 
 ## fig_e5_overhead (E5)
 
-Pod → NIC 시간 p50의 차이(DRA-TSN − no eBPF)는 −1.62, −1.48, −1.24 µs(속도 100, 1,000, 10,000 프레임/초)로 DRA-TSN 스트림 경로가 더 짧았고, eBPF 태깅·전달 구간은 p50 0.19, 0.17, 0.16 µs였다. 속도·경로마다 220,000프레임(실행 22회, 실행마다 10,000프레임)을 한 노드의 시계로 쟀다. 막대는 p50, 가로 표시는 p99이다. no eBPF는 eBPF 프로그램이 붙지 않은 요구 없는 Pod이며, 가운데 막대는 요구 Pod가 스트림이 아닌 목적지로 보낸 경우다. (b)는 DRA-TSN 스트림 경로의 구간별 p50이고 막대 위 숫자는 eBPF 태깅·전달 구간이다. 그림의 no eBPF는 프로그램 없는 Pod, claimed pod, non-stream traffic은 요구 Pod의 스트림 아닌 트래픽(CNI 경로), DRA-TSN stream은 TSN 경로, pod → veth·eBPF tag + redirect·NIC hook → tap은 구간 t0→t1·t1→t2·t2→t_nic, NIC는 eno1 송신 탭이다.
+태깅 시간(호스트 쪽 veth 진입 → NIC 송신 탭) p50은 DRA-TSN 스트림 1.01–1.43 µs, CNI 2.12–2.89 µs로, 속도 100–50,000 프레임/초 전체에서 DRA-TSN 스트림이 1.10–1.47 µs 짧았다. eBPF 프로그램의 코어 점유율은 송신 속도에 비례해 DRA-TSN 스트림(tsn_tx + tsn_tx_guard) 0.0059%(100 프레임/초)에서 1.72%(50,000 프레임/초)였다. (a)는 속도·경로마다 60,000프레임(실행 6회, 실행마다 10,000프레임)을 한 노드의 시계로 잰 p50(실선)과 p99(점선)이다. (b)는 bpf_stats로 잰 프로그램 실행 시간의 합을 송신 구간(첫 프레임 ~ 마지막 프레임)으로 나눈 값이며, 실행 5회 합계이다. CNI는 eBPF 프로그램이 붙지 않은 요구 없는 Pod로, NIC의 tsn_tx_guard만 지난다. 그림의 tagging time은 태깅 시간, DRA-TSN stream은 TSN 경로, CNI는 Cilium 경로, eBPF core occupancy는 eBPF 프로그램의 코어 점유율이다.
 
 ## fig_e6_load (E6)
 

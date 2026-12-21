@@ -216,34 +216,32 @@ def load_e4():
 
 
 def load_e5():
-    d = R("e5_overhead")
-    D = defaultdict(lambda: defaultdict(list))
+    """E5 re-run (paper5): tagging time t_in -> t_nic (measurement A) and eBPF core
+    occupancy (measurement B, cpu.csv)."""
+    d = R("e5_overhead", "paper5")
+    D = defaultdict(list)
     with gzip.open(os.path.join(d, "overhead.csv.gz"), "rt") as f:
         for r in csv.DictReader(f):
-            k = (r["path"], int(r["rate"]))
-            for a, b in (("t0", "t_nic"), ("t0", "t1"), ("t1", "t2"), ("t2", "t_nic")):
-                if r[a] and r[b]:
-                    D[k][f"{a}-{b}"].append(int(r[b]) - int(r[a]))
+            if r["t_in"] and r["t_nic"]:
+                D[(r["path"], int(r["rate"]))].append(int(r["t_nic"]) - int(r["t_in"]))
     rates = sorted({k[1] for k in D})
-    q = lambda p, r, s, x: float(np.percentile(np.array(D[(p, r)][s]) / 1000, x))
-    tot = {(p, r): (q(p, r, "t0-t_nic", 50), q(p, r, "t0-t_nic", 99), q(p, r, "t0-t_nic", 99.9))
-           for p in ("tsn", "cni", "noprog") for r in rates}
-    seg = {(s, r): q("tsn", r, s, 50) for s in ("t0-t1", "t1-t2", "t2-t_nic") for r in rates}
-    meta = rows_of(os.path.join(d, "meta.csv"))
-    nscall = {}
+    q = lambda p, r, x: float(np.percentile(np.array(D[(p, r)]) / 1000, x))
+    tag = {(p, r): (q(p, r, 50), q(p, r, 99)) for p in ("tsn", "cni", "noprog") for r in rates}
+    cpu = {(c["path"], int(c["rate"]), c["program"]): c for c in rows_of(os.path.join(d, "cpu.csv")) if c["tag"] == "B"}
+    occ = {}
     for r in rates:
-        ms = [m for m in meta if m["path"] == "tsn" and int(m["rate"]) == r]
-        nscall[r] = sum(int(m["tsn_tx_ns"]) for m in ms) / sum(int(m["tsn_tx_cnt"]) for m in ms)
+        occ[("tsn", r)] = sum(float(cpu[("tsn", r, pr)]["occupancy_send_pct"]) for pr in ("tsn_tx", "tsn_tx_guard"))
+        occ[("noprog", r)] = float(cpu[("noprog", r, "tsn_tx_guard")]["occupancy_send_pct"])
+    nscall = {r: float(cpu[("tsn", r, "tsn_tx")]["ns_per_call"]) for r in rates}
     S = os.path.join(d, "summary.md")
     for r in rates:
-        t, c, n = tot[("tsn", r)], tot[("cni", r)], tot[("noprog", r)]
-        expect(S, f"| {r} | {t[0]:.2f} / {t[1]:.2f} / {t[2]:.2f} | {c[0]:.2f} / {c[1]:.2f} / {c[2]:.2f} | "
-                  f"{n[0]:.2f} / {n[1]:.2f} / {n[2]:.2f} | {t[0]-n[0]:.2f} |")
-        for k, txt in (("t0-t1", "Pod → veth (t0→t1)"), ("t1-t2", "태깅·전달 (t1→t2)"), ("t2-t_nic", "NIC egress 프로그램 → NIC 탭 (t2→t_nic)")):
-            expect(S, f"| {seg[(k, r)]:.2f} |", row=f"| tsn | {r} | {txt} |")
-        expect(S, f"| {nscall[r]:.0f} |", row=f"| tsn | {r} | ")
-    return dict(rates=rates, tot=tot, seg=seg, nscall=nscall, n=len(D[("tsn", rates[0])]["t0-t_nic"]),
-                runs=len({m["run"] for m in meta}))
+        for p in ("tsn", "cni", "noprog"):
+            expect(S, f"| {tag[(p, r)][0]:.2f} | {tag[(p, r)][1]:.2f} |", row=f"| {p} | {r} | ")
+        expect(S, f"{occ[('tsn', r)]:.4f} | {occ[('noprog', r)]:.4f} |", row=f"| {r} | ")
+    meta = rows_of(os.path.join(d, "meta_a.csv"))
+    return dict(rates=rates, tag=tag, occ=occ, nscall=nscall, n=len(D[("tsn", rates[0])]),
+                runs=len({m["run"] for m in meta}),
+                runs_b=len({m["run"] for m in rows_of(os.path.join(d, "meta_b.csv")) if m["tag"] == "B"}))
 
 
 def load_e6():
@@ -348,33 +346,24 @@ def fig_e3(e3):
 
 def fig_e5(e5):
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(FIG_W, 4.2), layout="constrained")
-    rates = e5["rates"]; x = np.arange(len(rates)); w = 0.26
-    paths = [("noprog", "no eBPF", P_ORANGE, "////"), ("cni", "claimed pod, non-stream traffic", "white", "...."),
-             ("tsn", "DRA-TSN stream", P_BLUE, "")]
-    for i, (p, lab, col, ht) in enumerate(paths):
-        xs = x + (i - 1) * w
-        a1.bar(xs, [e5["tot"][(p, r)][0] for r in rates], w, facecolor=col, edgecolor=INK, hatch=ht, label=lab)
-        a1.scatter(xs, [e5["tot"][(p, r)][1] for r in rates], marker="_", s=60, lw=1.1, color=INK, zorder=3,
-                   label="p99" if i == 0 else None)
-    a1.set_xticks(x, [f"{r:,}" for r in rates]); a1.set_xlabel("frames/s"); a1.set_ylabel("p50 (µs)")
-    a1.set_xlim(-0.5, len(rates) - 0.5)
-    a1.set_ylim(0, max(v[1] for v in e5["tot"].values()) * 1.15); thousands(a1, "y"); grid(a1)
-    h, l = a1.get_legend_handles_labels(); order = [1, 2, 3, 0]
-    a1.legend([h[i] for i in order], [l[i] for i in order], loc="upper right", ncol=1, handlelength=1.6, borderpad=0.4)
+    rates = e5["rates"]
+    ser = [("tsn", "DRA-TSN stream", P_BLUE, "o"), ("noprog", "CNI", P_ORANGE, "s")]
+    for p, lab, col, mk in ser:
+        a1.plot(rates, [e5["tag"][(p, r)][0] for r in rates], color=col, marker=mk, ms=3.5, lw=1.0, label=f"{lab} p50")
+        a1.plot(rates, [e5["tag"][(p, r)][1] for r in rates], color=col, marker=mk, ms=3.5, lw=1.0, ls="--",
+                mfc="white", label=f"{lab} p99")
+    a1.set_xscale("log"); a1.set_xlabel("frames/s"); a1.set_ylabel("tagging time (µs)")
+    a1.set_ylim(0, max(v[1] for k, v in e5["tag"].items() if k[0] != "cni") * 1.15)
+    thousands(a1, "x"); grid(a1)
+    a1.legend(loc="upper right", ncol=2, handlelength=2.2, borderpad=0.4, columnspacing=1.0)
     panel(a1, "a")
-    segs = [("t0-t1", "pod → veth", "white", "...."), ("t1-t2", "eBPF tag + redirect", P_BLUE, ""),
-            ("t2-t_nic", "NIC hook → tap", "white", "\\\\\\")]
-    bottom = np.zeros(len(rates))
-    for k, lab, col, ht in segs:
-        v = np.array([e5["seg"][(k, r)] for r in rates])
-        a2.bar(x, v, 0.5, bottom=bottom, facecolor=col, edgecolor=INK, hatch=ht, label=lab)
-        bottom += v
-    for xi, r, b0 in zip(x, rates, bottom):
-        a2.text(xi, b0 + bottom.max() * 0.02, f"{e5['seg'][('t1-t2', r)]:.2f} µs", ha="center", va="bottom", fontsize=FS_TICK)
-    a2.set_xticks(x, [f"{r:,}" for r in rates]); a2.set_xlabel("frames/s"); a2.set_ylabel("p50 (µs)")
-    a2.set_xlim(-0.5, len(rates) - 0.5); a2.set_ylim(0, bottom.max() * 1.45); thousands(a2, "y"); grid(a2)
-    h, l = a2.get_legend_handles_labels()
-    a2.legend(h[::-1], l[::-1], loc="upper right", ncol=1, handlelength=1.6, borderpad=0.4)
+    for p, lab, col, mk in ser:
+        a2.plot(rates, [e5["occ"][(p, r)] for r in rates], color=col, marker=mk, ms=3.5, lw=1.0, label=lab)
+    a2.set_xscale("log"); a2.set_yscale("log"); a2.set_xlabel("frames/s"); a2.set_ylabel("eBPF core occupancy (%)")
+    thousands(a2, "x"); grid(a2, "both")
+    from matplotlib.ticker import FuncFormatter
+    a2.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+    a2.legend(loc="upper left", handlelength=2.2, borderpad=0.4)
     panel(a2, "b")
     save(fig, "fig_e5_overhead")
 
@@ -427,17 +416,18 @@ def tables(e1, e2, e3, e4, e5, e6):
     sl = {arm: [f[(arm, D)][1] for D in e2["devs"]] for arm in ("dratsn", "baseline")}
     rng = lambda v, nd: (f"{min(v):.{nd}f}–{max(v):.{nd}f}" if min(v) >= 0
                          else f"{min(v):.{nd}f} ~ {max(v):.{nd}f}").replace("-", "−")
-    d5 = [e5["tot"][("tsn", r)][0] - e5["tot"][("noprog", r)][0] for r in e5["rates"]]
+    d5 = [e5["tag"][("tsn", r)][0] - e5["tag"][("noprog", r)][0] for r in e5["rates"]]
     ns = list(e5["nscall"].values())
+    oc = [e5["occ"][("tsn", r)] for r in e5["rates"]]
     A = e3["arms"]
     e6s = ", ".join(f"{l}% {e6['out'][l]}/{fmt_int(e6['ph'][l].size)}" for l in e6["loads"])
     T = ["# 4절 요약 표", "",
-         "make_figures.py가 results/paper4(E2는 paper4-n10, paper4-ext 포함)에서 계산해 만든다.", "",
+         "make_figures.py가 results/paper4(E2는 paper4-n10, paper4-ext 포함, E5는 paper5)에서 계산해 만든다.", "",
          "| | 경로 인식 | 경로 준수 |", "|---|---|---|",
          f"| 충족 | 스트림 노드 배치 DRA-TSN {e1['on']['dratsn']}/{e1['n']['dratsn']}, baseline {e1['on']['baseline']}/{e1['n']['baseline']} (E1) "
          f"| 흐름 {e4['flows']}개, {fmt_int(e4['frames'])}프레임, 위반 {e4['viol']} (E4) |",
          f"| 비용 | 배치 시간 평균 차이 {e1['diff']:.1f} ms (E1); 노드당 기울기 DRA-TSN {rng(sl['dratsn'], 4)}, baseline {rng(sl['baseline'], 4)} ms/노드 (E2) "
-         f"| Pod→NIC p50 차이(DRA-TSN − baseline) {rng(d5, 2)} µs; tsn_tx 실행 시간 {rng(ns, 0)} ns/호출 (E5) |",
+         f"| 태깅 시간 p50 차이(DRA-TSN − CNI) {rng(d5, 2)} µs; tsn_tx 실행 시간 {rng(ns, 0)} ns/호출; eBPF 코어 점유율 {oc[0]:.4f}–{oc[-1]:.2f}% (E5) |",
          f"| 유지 | 스트림 노드 재배치 DRA-TSN {A['dratsn']['on']}/{A['dratsn']['n']}, baseline(label) {A['label']['on']}/{A['label']['n']} (E3) "
          f"| 부하별 구간 밖 프레임 {e6s} (E6) |", ""]
     open(os.path.join(HERE, "summary_table.md"), "w").write("\n".join(T))
@@ -466,9 +456,13 @@ def tables(e1, e2, e3, e4, e5, e6):
          f"구성마다 {A['dratsn']['n']}회 kubelet과 containerd를 정지했고, (b)의 시간은 {A['dratsn']['n']}회 평균이다. node label은 노드 라벨과 nodeSelector로 TSN 노드를 지정한 Pod이다. "
          "그림의 node with TSN path·node without TSN path는 TSN 경로가 있는 노드·없는 노드, re-placements는 재배치 횟수, detection은 이상 감지, after detection은 감지 뒤 구간(축출, 스케줄, 기동의 합), node label은 노드 라벨 지정 Pod이다.", "",
          "## fig_e5_overhead (E5)", "",
-         f"Pod → NIC 시간 p50의 차이(DRA-TSN − no eBPF)는 {', '.join(f'{v:.2f}' for v in d5).replace('-', '−')} µs(속도 {', '.join(fmt_int(r) for r in e5['rates'])} 프레임/초)로 DRA-TSN 스트림 경로가 더 짧았고, eBPF 태깅·전달 구간은 p50 {', '.join(f'{e5['seg'][('t1-t2', r)]:.2f}' for r in e5['rates'])} µs였다. "
-         f"속도·경로마다 {fmt_int(e5['n'])}프레임(실행 {e5['runs']}회, 실행마다 {fmt_int(e5['n'] // e5['runs'])}프레임)을 한 노드의 시계로 쟀다. 막대는 p50, 가로 표시는 p99이다. no eBPF는 eBPF 프로그램이 붙지 않은 요구 없는 Pod이며, 가운데 막대는 요구 Pod가 스트림이 아닌 목적지로 보낸 경우다. (b)는 DRA-TSN 스트림 경로의 구간별 p50이고 막대 위 숫자는 eBPF 태깅·전달 구간이다. "
-         "그림의 no eBPF는 프로그램 없는 Pod, claimed pod, non-stream traffic은 요구 Pod의 스트림 아닌 트래픽(CNI 경로), DRA-TSN stream은 TSN 경로, pod → veth·eBPF tag + redirect·NIC hook → tap은 구간 t0→t1·t1→t2·t2→t_nic, NIC는 eno1 송신 탭이다.", "",
+         f"태깅 시간(호스트 쪽 veth 진입 → NIC 송신 탭) p50은 DRA-TSN 스트림 {min(e5['tag'][('tsn', r)][0] for r in e5['rates']):.2f}–{max(e5['tag'][('tsn', r)][0] for r in e5['rates']):.2f} µs, "
+         f"CNI {min(e5['tag'][('noprog', r)][0] for r in e5['rates']):.2f}–{max(e5['tag'][('noprog', r)][0] for r in e5['rates']):.2f} µs로, "
+         f"속도 {fmt_int(e5['rates'][0])}–{fmt_int(e5['rates'][-1])} 프레임/초 전체에서 DRA-TSN 스트림이 {min(-v for v in d5):.2f}–{max(-v for v in d5):.2f} µs 짧았다. "
+         f"eBPF 프로그램의 코어 점유율은 송신 속도에 비례해 DRA-TSN 스트림(tsn_tx + tsn_tx_guard) {oc[0]:.4f}%({fmt_int(e5['rates'][0])} 프레임/초)에서 {oc[-1]:.2f}%({fmt_int(e5['rates'][-1])} 프레임/초)였다. "
+         f"(a)는 속도·경로마다 {fmt_int(e5['n'])}프레임(실행 {e5['runs']}회, 실행마다 {fmt_int(e5['n'] // e5['runs'])}프레임)을 한 노드의 시계로 잰 p50(실선)과 p99(점선)이다. "
+         f"(b)는 bpf_stats로 잰 프로그램 실행 시간의 합을 송신 구간(첫 프레임 ~ 마지막 프레임)으로 나눈 값이며, 실행 {e5['runs_b']}회 합계이다. CNI는 eBPF 프로그램이 붙지 않은 요구 없는 Pod로, NIC의 tsn_tx_guard만 지난다. "
+         "그림의 tagging time은 태깅 시간, DRA-TSN stream은 TSN 경로, CNI는 Cilium 경로, eBPF core occupancy는 eBPF 프로그램의 코어 점유율이다.", "",
          "## fig_e6_load (E6)", "",
          f"IT 부하 {', '.join(l + '%' for l in e6['loads'])}에서 OT 프레임은 하나도 할당 구간 밖으로 나가지 않았다({e6s}). "
          f"주기 {e6['cyc']:g} ms, OT 구간 {e6['gate'] - e6['guard']:g} ms, 가드 밴드 {e6['guard']*1000:.0f} µs의 taprio(소프트웨어 모드)에서 실행 {', '.join(str(e6['runs'][l]) for l in e6['loads'])}회, 실행마다 {fmt_int(e6['ph'][e6['loads'][0]].size // e6['runs'][e6['loads'][0]])}프레임을 eno1 송신 캡처로 판정했다(막대 폭 50 µs). "

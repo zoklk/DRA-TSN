@@ -274,6 +274,36 @@ E3 절차 변경 (`failover.py`)
 - HW 대조(2000프레임): NIC HW − 패킷 탭 p50 14.7 µs, HW − 드라이버 SW 7.3 µs(sd 0.87), phc2sys 잔차 |최대| 64 ns. 패킷 탭 시각은 HW 송신 시각보다 일정하게 앞서며(큐·DMA), 경로 비교는 같은 탭 지점끼리의 차이라 이 오프셋이 상쇄된다.
 - 프레임별 원시 파일 overhead.csv.gz(30 MB)는 커밋하지 않고 실행 머신에만 둔다(segments.csv에 실행별 통계).
 
+### E5 재실험 (paper5)
+
+결정
+- t_in 기록 방식(2026-12-21 사용자 승인): 명세는 `tx_ts_sample`에 t_in 필드를 더하라고 했으나, 같은 seq를 키로 쓰는 별도 고정 맵 `tx_ts_in`(ARRAY, u64)을 측정 빌드에만 둔다. `tx_ts`는 bpffs에 고정된 맵이라 값 크기가 바뀌면 빌드를 바꿀 때마다 4노드의 `tx_ts` 고정과 eno1 가드 링크를 지워야 하고(그 사이 TSN 프레임이 Cilium에서 버려짐), 별도 맵이면 `tsn_common.h`와 `tx_ts`가 그대로다. 측정값(t_in)은 같다.
+- 측정 빌드: `-DTSN_TS_IN`(커밋 af2d29c `bpf/tx.c`). tsn_tx 진입 직후 `bpf_ktime_get_tai_ns()`를 읽고, UDP 헤더까지 확인한 뒤 흐름 조회 전에 프로브 프레임이면 `tx_ts_in[seq]`에 쓴다(매칭·비매칭 모두). 플래그 없는 빌드는 HEAD 이전 소스, 커밋된 `pkg/ebpf/tx_bpfel.o`와 명령어 바이트가 같다(objdump 해시 688b72d8…). 그래서 배포 빌드 = 기존 `:dev` 이미지(sha256:39429519…).
+- 측정 빌드 이미지: `experiments/e5_overhead/build_meas.sh`가 임시 worktree에서 bpf2go(-DTSN_TS_IN) → 빌드 → push. `192.168.110.11:30500/dratsn-driver:e5meas-af2d29c`. 2026-12-21 07:12 `kubectl set image ds/dratsn`으로 4노드에 롤링 배포. 가드·RX 링크는 고정돼 있어 그대로 유지, 이때 요구 Pod 없음.
+- noprog의 t_in: 측정 전용 프로그램 `e5_tin`(`experiments/e5_overhead/tin/tin_probe.c`)을 `tinload`(cilium/ebpf, `tinload/`)로 vplc-baseline의 호스트 veth TCX HEAD ingress에 붙인다. 진입 시각을 `tx_ts_in`(측정 빌드의 고정 맵으로 교체)에 쓰고 항상 `TCX_NEXT`. run.sh(MODE=A)가 측정 전에 붙이고 종료 시 뗀다. veth는 Pod eth0의 iflink로 찾는다(Cilium에서 `ip route get`은 lxc가 아닌 장치를 줄 수 있음).
+- 오래된 seq 슬롯: cni·noprog 측정은 tsn 측정이 쓴 seq 슬롯을 다시 쓰므로, dump_ts.py가 필드마다 이번 측정의 첫 t0보다 이른 값을 버린다. cni·noprog의 t1·t2는 쓰지 않는다.
+- 모드: A(측정 빌드, bpf_stats 0, mpstat 없음, 프레임별 시각), B(배포 빌드, bpf_stats 1, mpstat·송신 프로세스 시간·bpftool 증분), COST(측정 빌드에서 B와 같은 측정, 1,000 fps). run.sh가 mock-vplc veth의 tsn_tx가 모드에 맞는 빌드인지(`tx_ts_in` 참조 여부) 확인한다. 측정 B의 측정 구간은 bpftool 읽기 앞뒤 노드 CLOCK_MONOTONIC의 중점 사이.
+- 스크립트: run.sh, e5.py, summarize.py는 paper5용으로 고쳤다. paper4는 커밋 bf9ac19의 버전으로 돌렸다.
+
+예비 실행(2026-12-21 07:15, MODE=A, 1회 × 1,000프레임, 8개 속도, `results/pilot5`, 논문 미사용)
+- 모든 경로·속도에서 손실 0, 캡처 커널 드롭 0, t_in·t1·t2 누락 0, 시각 순서 위반 0. 측정 뒤 e5_tin 분리, bpf_stats_enabled 0 확인.
+- 20,000과 50,000 fps: 실제 송신 속도 19,999.7~19,999.9, 49,999.8~50,000.2(목표의 ±0.001%), 손실·드롭·누락 0 → 명세의 조건을 만족해 본 측정에 넣는다.
+- 태깅 시간 p50: tsn 1.04~1.44 µs, noprog 2.12~3.01 µs, cni − noprog +0.04~+0.12 µs. tsn 구간 p50: t_in→t1 0.20~0.25, t1→t2 0.13~0.15, t2→t_nic 0.69~1.01 µs.
+- Pod→NIC p50은 paper4와 −3.1~+3.6% 차이.
+
+본 측정(2026-12-21, `results/paper5`, 실패·제외 실행 없음)
+- 측정 A: 07:19~08:27, 측정 빌드, 8개 속도 × 3경로, 측정마다 10,000프레임. 먼저 5회 → C2에서 tsn@5000 태깅 시간 CV 5.9%로 필요 6 → 전 조건 1회(run6) 추가, 6회에서 최대 필요 실행 수 5로 충족. 손실·캡처 드롭·t_in/t1/t2 누락·시각 순서 위반 모두 0(조건마다 60,000프레임).
+- 계측 비용(COST): 08:28, 측정 빌드, 1,000 fps, tsn·cni 5회, bpf_stats 1. tsn_tx ns/호출 tsn 350(배포 292, +58), cni 157(배포 100, +57). 측정 A의 tsn·cni 태깅 시간에는 이 약 58 ns가 들어 있다(t_in을 읽은 뒤 맵에 쓰는 시간). noprog의 e5_tin 비용은 재지 않았다(측정 A는 bpf_stats 0).
+- 배포 빌드 복구: 08:30 mock-vplc 삭제 → `kubectl set image ... dratsn-driver:dev` → 4노드 모두 sha256:39429519… 확인 → 4노드의 `/sys/fs/bpf/tsn/tx_ts_in` 고정 삭제(남은 tx_ts_in 맵 0개). 측정 B는 run.sh가 mock-vplc를 다시 만든 뒤 진행(buildcheck: deploy).
+- 측정 B: 08:33~09:22, 배포 빌드, 5회, bpf_stats 1(끝나고 0으로 복구 확인). 손실·드롭 0. tsn_tx_guard 호출 − 측정 프레임 = 0~+16(100 fps가 가장 큼, 측정 구간이 길어 다른 eno1 송신이 섞임).
+- 코어 점유율의 분모(판단): 명세의 "측정 구간"(bpftool 두 읽기 사이)은 송신 전후의 kubectl exec 기동과 GRACE 1 s를 포함해, 50,000 fps에서는 송신 0.2 s에 측정 구간 약 1.6 s가 되어 점유율이 약 8배 낮게 나온다. summary.md 6절에 두 값을 모두 적고, 그림 (b)는 송신 구간(첫 t0 ~ 마지막 t0) 기준 값을 쓴다.
+- 그림 (b)의 세로축은 로그 눈금(점유율이 속도에 비례해 0.0008~1.7%로 세 자릿수 이상 걸침).
+
+Cilium 경로와의 차이 원인 진단(2026-12-21 09:25 UTC, 측정 B 뒤, 논문 수치 아님)
+- 사용자 질문: Cilium도 BPF masquerade로 호스트 라우팅을 건너뛰는데 왜 차이가 나는가. 확인: w1 Cilium 1.18.6 `Routing: Tunnel [vxlan], Host: BPF`, `Masquerading: BPF`, `Attach Mode: TCX`. CNI 경로 프레임도 eno1에서 src 192.168.1.1로 SNAT되어 나간다. 즉 두 경로 모두 호스트 IP 스택을 거치지 않는다. paper4 절에 적은 "호스트 라우팅 우회 때문"은 정확한 설명이 아니다.
+- bpf_stats를 잠시 켜고 1,000 fps × 10,000프레임을 경로마다 한 번 보내 veth·eno1의 모든 tc 프로그램 실행 시간을 쟀다(ns/호출): noprog: cil_from_container 1,248 + tsn_tx_guard 60 + cil_to_netdev 673 = 1,981; cni: tsn_tx 98 + cil_from_container 1,218 + guard 61 + cil_to_netdev 626 = 2,003; tsn: tsn_tx 284 + guard 99 = 383(cil_to_netdev는 가드의 TCX_PASS로 돌지 않음).
+- 해석: 차이는 eBPF 프로그램이 하는 일의 양이다. Cilium의 from-container는 서비스(KPR) 조회, ipcache·정책 조회, conntrack, FIB 조회 뒤 bpf_redirect_neigh를 하고, NIC egress의 cil_to_netdev가 BPF masquerade(NAT 맵 조회·갱신, 체크섬 수정)를 한다. tsn_tx는 해시 조회 한 번, 고정 SNAT, L2 재작성, VLAN 태그 뒤 bpf_redirect이고 가드가 cil_to_netdev를 건너뛴다. 프로그램 시간 차이 약 1.6 µs(bpf_stats 켠 상태)는 측정 A의 태깅 시간 p50 차이 1.29 µs(1,000 fps)와 크기가 맞는다. 대가로 TSN 스트림 프레임에는 Cilium의 정책, conntrack, 관측이 적용되지 않는다.
+
 ## E6. IT 혼재 부하
 
 결정

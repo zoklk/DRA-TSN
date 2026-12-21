@@ -12,7 +12,7 @@ IMG="$REGISTRY/dratsn-driver:e5meas-$SHA"
 WT="$(mktemp -d)"; trap 'git worktree remove --force "$WT"' EXIT
 git worktree add --detach "$WT" HEAD >/dev/null
 BPF2GO="$(command -v bpf2go || echo "$HOME/go/bin/bpf2go")"
-( cd "$WT/pkg/ebpf" && "$BPF2GO" -cc clang -target bpfel -no-global-types tx ../../bpf/tx.c -- -I../../bpf -O2 -g -DTSN_TS_IN >&2 )
+( cd "$WT/pkg/ebpf" && GOPACKAGE=ebpf "$BPF2GO" -cc clang -target bpfel -no-global-types tx ../../bpf/tx.c -- -I../../bpf -O2 -g -DTSN_TS_IN >&2 )
 ( cd "$WT" && mkdir -p bin && CGO_ENABLED=0 go build -o bin/kubeletplugin ./cmd/kubeletplugin )
 docker build -q -f "$WT/deployments/Dockerfile.kubeletplugin" -t "$IMG" "$WT" >&2
 docker push -q "$IMG" >&2
