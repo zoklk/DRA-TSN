@@ -7,6 +7,8 @@
 #             detached on exit)
 #   MODE=B    CPU: deployed build, bpf_stats 1 during the run (restored on exit)
 #   MODE=COST like B on the measurement build (instrumentation cost)
+#   MODE=C    like B, reading every program on the hooks the frames pass (both pods' host
+#             veth tcx ingress, eno1 egress; by id) plus every program that ran: Cilium included
 #   software-vs-hardware NIC stamp cross-check (paper4 only; SKIP_HW=1 for paper5)
 # The script checks that the tsn_tx on mock-vplc's veth is the build the mode needs.
 # Needs SSH_PASS in the environment. (paper4 used this script at commit bf9ac19.)
@@ -31,7 +33,7 @@ node_ssh "$NODE_IP" "mkdir -p /tmp/e5"
 : "${MODE:=A}"; : "${PATHS:=tsn cni noprog}"; export MODE
 [ -f tin/tin_probe.o ] || make -C tin >/dev/null || die "build tin_probe.o failed"
 (cd ../.. && CGO_ENABLED=0 go build -o experiments/e5_overhead/tinload/tinload ./experiments/e5_overhead/tinload) || die "build tinload failed"
-for f in node/dump_ts.py node/bpfstats.py node/buildcheck.py node/hwcheck.py tin/tin_probe.o tinload/tinload; do node_scp "$f" "$SSH_USER@$NODE_IP:/tmp/e5/"; done
+for f in node/dump_ts.py node/bpfstats.py node/bpfstats_all.py node/buildcheck.py node/hwcheck.py tin/tin_probe.o tinload/tinload; do node_scp "$f" "$SSH_USER@$NODE_IP:/tmp/e5/"; done
 
 if [ "${HW_ONLY:-0}" != 1 ]; then
   ensure_ns
@@ -50,7 +52,8 @@ if [ "${HW_ONLY:-0}" != 1 ]; then
   veth_of() { local i; i="$(k exec -n "$NS" "$1" -- cat /sys/class/net/eth0/iflink | tr -d '\r')"; node_ssh "$NODE_IP" "ip -o link show | awk -F': ' '\$1==$i {sub(/@.*/,\"\",\$2); print \$2}'"; }
   TSN_VETH="$(veth_of mock-vplc)"; BASE_VETH="$(veth_of vplc-baseline)"
   BUILD="$(node_sudo "$NODE_IP" "python3 /tmp/e5/buildcheck.py $TSN_VETH")"
-  WANT=meas; [ "$MODE" = B ] && WANT=deploy
+  WANT=meas; case "$MODE" in B|C) WANT=deploy;; esac
+  export TSN_VETH BASE_VETH
   [ "$BUILD" = "$WANT" ] || { fail "tsn_tx on $TSN_VETH is '$BUILD', MODE=$MODE needs '$WANT'"; summary; exit 1; }
   pass "tsn_tx on $TSN_VETH: $BUILD build (MODE=$MODE)"
   BPF_STATS_OLD="$(node_sudo "$NODE_IP" "sysctl -n kernel.bpf_stats_enabled")"
@@ -79,6 +82,10 @@ if [ "${HW_ONLY:-0}" != 1 ]; then
     echo "driver_image_id=$(k get pod -n kube-system -l app=dratsn --field-selector spec.nodeName=$TSN_NODE -o jsonpath='{.items[0].status.containerStatuses[0].imageID}')"
     echo "tsn_pod=mock-vplc (claim tsn-cell-a-arms, Guaranteed cpu 2)"; echo "noprog_pod=vplc-baseline (no claim, Guaranteed cpu 2)"
     echo "mock_vplc_sha256=$(sha256sum mock-vplc/mock_vplc | cut -c1-16)"
+    echo "cilium_image=$(k get ds cilium -n kube-system -o jsonpath='{.spec.template.spec.containers[0].image}')"
+    for cp in $(k get pods -n kube-system -l k8s-app=cilium -o jsonpath='{range .items[*]}{.metadata.name},{.spec.nodeName}{"\n"}{end}'); do
+      echo "cilium_version_${cp#*,}=$(k exec -n kube-system "${cp%,*}" -c cilium-agent -- cilium-dbg version 2>/dev/null | awk '/^Daemon:/{print $2, $3}')"
+    done
   } > "$OUT/run.env.tmp"
   ENVF="$OUT/run.env"; [ "$MODE" != A ] && ENVF="$OUT/run_$(echo "$MODE" | tr A-Z a-z).env"
   [ -f "$ENVF" ] && sed 's/^/next_/' "$OUT/run.env.tmp" >> "$ENVF" || mv "$OUT/run.env.tmp" "$ENVF"

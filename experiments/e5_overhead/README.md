@@ -17,12 +17,14 @@
   - A(시간): 측정 빌드, `kernel.bpf_stats_enabled=0`, 프레임별 시각.
   - B(CPU): 배포 빌드, bpf_stats 1(측정 동안만), bpftool의 run_time_ns/run_cnt 증분과 측정 구간, mpstat, 송신 프로세스 시간.
   - COST: 측정 빌드에서 B와 같은 측정을 해 계측 자체의 비용을 본다.
+  - C: 배포 빌드, bpf_stats 1. 두 Pod의 veth tcx ingress와 eno1 egress에 붙은 프로그램을 id로 읽고, 실행된 모든 프로그램의 증분을 `progs_c.csv`에 둔다(Cilium 포함). summary 11절, `cpu_c.csv`, `cpu_c_runs.csv`.
 - run.sh는 mock-vplc veth의 tsn_tx가 모드에 맞는 빌드인지 확인한다.
 - 측정 빌드 이미지: `./build_meas.sh`(임시 worktree에서 bpf2go `-DTSN_TS_IN` → 빌드 → push). `kubectl set image ds/dratsn -n kube-system driver=<이미지>`로 올리고, 끝나면 `:dev`로 되돌린 뒤 노드의 `/sys/fs/bpf/tsn/tx_ts_in` 고정을 지운다. 요구 Pod는 빌드를 바꿀 때마다 다시 만든다(veth 링크가 Pod 단위로 고정됨).
 - 실행:
   - `SSH_PASS=... MODE=A RUNS=5 RATES="100 500 1000 2000 5000 10000 20000 50000" RUN=paper5 SKIP_HW=1 ./run.sh`
   - `MODE=COST RUNS=5 RATES=1000 PATHS="tsn cni"`
   - (배포 빌드로 복구 후) `MODE=B RUNS=5`
+  - `MODE=C RUNS=5 RATES="100 500 1000 2000 5000 10000 20000 50000" SKIP_SUMMARY=1`
   - 요약은 `summarize.py results/paper5`로 만든다.
 
 ## 한정

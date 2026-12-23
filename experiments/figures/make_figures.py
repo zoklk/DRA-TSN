@@ -84,6 +84,10 @@ def env_of(d):
                 if "=" in l and not l.startswith("next_"))
 
 
+def env_of_file(p):
+    return dict(l.rstrip("\n").split("=", 1) for l in open(p) if "=" in l and not l.startswith("next_"))
+
+
 def rows_of(path):
     return list(csv.DictReader(open(path)))
 
@@ -180,8 +184,9 @@ def load_e3():
         for k0, k1, lab in (("t_fault", "t_notready", "detect"), ("t_notready", "t_evicted", "evict"),
                             ("t_evicted", "t_scheduled", "schedule"), ("t_scheduled", "t_running", "start")):
             xs = [(float(r[k1]) - (0.0 if k0 == "t_fault" else float(r[k0]))) / 1000 for r in ok]
-            seg[lab] = time_stats(xs)
-        ready = time_stats([float(r["t_running"]) / 1000 for r in ok])
+            seg[lab] = dict(time_stats(xs), x=np.array(xs))
+        xr = [float(r["t_running"]) / 1000 for r in ok]
+        ready = dict(time_stats(xr), x=np.array(xr))
         tagged = sum(1 for r in rs if r.get("tagged") == "yes")
         out[a] = dict(n=len(rs), on=on, off=len(rs) - on, seg=seg, ready=ready, tagged=tagged)
     S = os.path.join(d, "summary.md")
@@ -219,27 +224,48 @@ def load_e5():
     """E5 re-run (paper5): tagging time t_in -> t_nic (measurement A) and eBPF core
     occupancy (measurement B, cpu.csv)."""
     d = R("e5_overhead", "paper5")
-    D = defaultdict(list)
+    D = defaultdict(list); DR = defaultdict(list)
     with gzip.open(os.path.join(d, "overhead.csv.gz"), "rt") as f:
         for r in csv.DictReader(f):
             if r["t_in"] and r["t_nic"]:
-                D[(r["path"], int(r["rate"]))].append(int(r["t_nic"]) - int(r["t_in"]))
+                v = int(r["t_nic"]) - int(r["t_in"])
+                D[(r["path"], int(r["rate"]))].append(v); DR[(r["path"], int(r["rate"]), int(r["run"]))].append(v)
     rates = sorted({k[1] for k in D})
     q = lambda p, r, x: float(np.percentile(np.array(D[(p, r)]) / 1000, x))
     tag = {(p, r): (q(p, r, 50), q(p, r, 99)) for p in ("tsn", "cni", "noprog") for r in rates}
+    t95 = {(p, r): q(p, r, 95) for p in ("tsn", "cni", "noprog") for r in rates}
+    # 95% CI (t, df = runs - 1) of the mean of the per-run p50s, as in summary.md table 1
+    tci = {}
+    for p in ("tsn", "cni", "noprog"):
+        for r in rates:
+            st = time_stats([np.percentile(np.array(v) / 1000, 50) for k, v in DR.items() if k[:2] == (p, r)])
+            tci[(p, r)] = (st["ci_lo"], st["ci_hi"], st["n"])
     cpu = {(c["path"], int(c["rate"]), c["program"]): c for c in rows_of(os.path.join(d, "cpu.csv")) if c["tag"] == "B"}
     occ = {}
     for r in rates:
         occ[("tsn", r)] = sum(float(cpu[("tsn", r, pr)]["occupancy_send_pct"]) for pr in ("tsn_tx", "tsn_tx_guard"))
         occ[("noprog", r)] = float(cpu[("noprog", r, "tsn_tx_guard")]["occupancy_send_pct"])
     nscall = {r: float(cpu[("tsn", r, "tsn_tx")]["ns_per_call"]) for r in rates}
+    # measurement C: every eBPF program a frame passes (Cilium included), per frame and occupancy
+    tc = {(c["path"], int(c["rate"])): c for c in rows_of(os.path.join(d, "cpu_c.csv")) if c["program"] == "TOTAL"}
+    nsf = {k: float(v["ns_per_call"]) for k, v in tc.items()}
+    occc = {k: float(v["occupancy_pct"]) for k, v in tc.items()}
+    progc = {k: v["hook"] for k, v in tc.items()}
+    cr = defaultdict(list)
+    for c in rows_of(os.path.join(d, "cpu_c_runs.csv")):
+        cr[(c["path"], int(c["rate"]))].append(float(c["ns_per_frame"]))
+    nci = {k: time_stats(v) for k, v in cr.items()}
     S = os.path.join(d, "summary.md")
     for r in rates:
         for p in ("tsn", "cni", "noprog"):
-            expect(S, f"| {tag[(p, r)][0]:.2f} | {tag[(p, r)][1]:.2f} |", row=f"| {p} | {r} | ")
+            expect(S, f"| {tag[(p, r)][0]:.2f} | {t95[(p, r)]:.2f} | {tag[(p, r)][1]:.2f} |", row=f"| {p} | {r} | ")
+            expect(S, f"| {p} | {r} | {progc[(p, r)].replace('+', ' + ')} | {nsf[(p, r)]:.0f} | {occc[(p, r)]:.4f} |")
+            expect(S, f"[{tci[(p, r)][0]:.3f}, {tci[(p, r)][1]:.3f}] |", row=f"| {p} | {r} | ")
         expect(S, f"{occ[('tsn', r)]:.4f} | {occ[('noprog', r)]:.4f} |", row=f"| {r} | ")
     meta = rows_of(os.path.join(d, "meta_a.csv"))
-    return dict(rates=rates, tag=tag, occ=occ, nscall=nscall, n=len(D[("tsn", rates[0])]),
+    mc = rows_of(os.path.join(d, "meta_c.csv"))
+    return dict(rates=rates, tag=tag, tci=tci, nci=nci, occ=occ, nscall=nscall, nsf=nsf, occc=occc, progc=progc, n=len(D[("tsn", rates[0])]),
+                runs_c=len({m["run"] for m in mc}), ciliumv=env_of_file(os.path.join(d, "run_c.env")),
                 runs=len({m["run"] for m in meta}),
                 runs_b=len({m["run"] for m in rows_of(os.path.join(d, "meta_b.csv")) if m["tag"] == "B"}))
 
@@ -318,29 +344,69 @@ def fig_e2(e2):
 def fig_e3(e3):
     from matplotlib.legend_handler import HandlerTuple
     A = e3["arms"]
-    fig, (ax, a2) = plt.subplots(2, 1, figsize=(FIG_W, 3.6), layout="constrained", gridspec_kw={"height_ratios": [1.5, 1]})
+    fig, (ax, a2) = plt.subplots(2, 1, figsize=(FIG_W, 4.0), layout="constrained", gridspec_kw={"height_ratios": [1.4, 1]})
     vals = {a: [A[a]["on"], A[a]["off"]] for a in ("dratsn", "label")}
     _arm_bars(ax, ["on", "off"], vals, ["node with TSN path", "node without TSN path"], "re-placements")
     ax.set_ylim(0, max(max(v) for v in vals.values()) * 1.3)
     ax.legend(loc="upper right", ncol=2, handlelength=1.6, borderpad=0.4, columnspacing=1.0)
     panel(ax, "a")
-    # (b) mean time from node stop: detection, then eviction + scheduling + start
-    Y = {"dratsn": 1, "label": 0}
+    # (b) mean time from node stop, four stacked stages, on an x axis broken once:
+    # [0, X0] short, then [X1, X2] around the end of detection; break marked by wavy lines
+    a2.remove()
+    gs = ax.get_gridspec()[1].subgridspec(1, 2, width_ratios=[1, 2.5], wspace=0.06)
+    bl, br = fig.add_subplot(gs[0]), fig.add_subplot(gs[1], sharey=None)
+    X0, X1, X2 = 1.0, 39.0, 41.5
+    Y = {"dratsn": 1, "label": 0}; H = 0.5
+    tint = lambda c, f: tuple(1 - f * (1 - v) for v in matplotlib.colors.to_rgb(c))
+    STG = [("evict", lambda a: tint(COL[a], 0.45), lambda a: HATCH[a]),
+           ("schedule", lambda a: "#555555", lambda a: ""),
+           ("start", lambda a: COL[a], lambda a: HATCH[a])]
+    for axx in (bl, br):
+        for a in ("dratsn", "label"):
+            sg = A[a]["seg"]; x = sg["detect"]["mean"]
+            axx.barh(Y[a], x, height=H, facecolor="white", edgecolor=INK)
+            for k, fc, hh in STG:
+                axx.barh(Y[a], sg[k]["mean"], left=x, height=H, facecolor=fc(a), edgecolor=INK, hatch=hh(a))
+                x += sg[k]["mean"]
+        axx.set_ylim(-1.2, 2.2); grid(axx, "x")
+    bl.set_xlim(0, X0); bl.set_xticks([0, 0.5]); br.set_xlim(X1, X2); br.set_xticks([39, 40, 41])
+    thousands(bl, "x"); thousands(br, "x")
+    bl.set_yticks([1, 0], ["DRA-TSN", NAME["label"]]); br.set_yticks([]); br.tick_params(left=False)
+    bl.spines["right"].set_visible(False); br.spines["left"].set_visible(False)
+    br.set_xlabel("time from node stop (s)")
     for a in ("dratsn", "label"):
-        det = A[a]["seg"]["detect"]["mean"]
-        aft = sum(A[a]["seg"][k]["mean"] for k in ("evict", "schedule", "start"))
-        a2.barh(Y[a], det, height=0.55, facecolor="white", edgecolor=INK)
-        a2.barh(Y[a], aft, left=det, height=0.55, facecolor=COL[a], edgecolor=INK, hatch=HATCH[a])
-        a2.text(det / 2, Y[a], f"{det:.1f} s", ha="center", va="center", fontsize=FS_TICK)
-        a2.text(det + aft + 0.6, Y[a], f"+{aft:.2f} s", ha="left", va="center", fontsize=FS_TICK)
-    a2.set_yticks([1, 0], ["DRA-TSN", NAME["label"]]); a2.set_ylim(-0.5, 1.5)
-    a2.set_xlim(0, 50); a2.set_xticks(np.arange(0, 51, 10)); thousands(a2, "x")
-    a2.set_xlabel("time from node stop (s)"); grid(a2, "x")
+        sg = A[a]["seg"]; y = Y[a]; det = sg["detect"]["mean"]
+        bl.text(X0 / 2, y, f"{det:.1f} s", ha="center", va="center", fontsize=FS_TICK)
+        e0 = det; e1 = e0 + sg["evict"]["mean"]; s1 = e1 + sg["schedule"]["mean"]; r1 = s1 + sg["start"]["mean"]
+        br.text((s1 + r1) / 2, y, f"{sg['start']['mean']:.2f} s", ha="center", va="center", fontsize=FS_TICK,
+                color="white" if a == "dratsn" else INK,
+                bbox=None if a == "dratsn" else dict(facecolor="white", edgecolor="none", pad=0.4))
+        up = 1 if a == "dratsn" else -1; va = "bottom" if up > 0 else "top"
+        ty = y + up * (H / 2 + 0.25)
+        kw = dict(fontsize=FS_TICK, va=va, bbox=dict(facecolor="white", edgecolor="none", pad=0.3), arrowprops=dict(arrowstyle="-", color=INK, lw=0.5, shrinkA=0, shrinkB=0))
+        br.annotate(f"{sg['evict']['mean']:.2f} s", xy=((e0 + e1) / 2, y + up * H / 2), xytext=((e0 + e1) / 2 - 0.12, ty), ha="right", **kw)
+        br.annotate(f"{sg['schedule']['mean']:.3f} s", xy=((e1 + s1) / 2, y + up * H / 2), xytext=((e1 + s1) / 2 + 0.12, ty), ha="left", **kw)
     hb = [Patch(facecolor="white", edgecolor=INK),
+          (Patch(facecolor=tint(COL["dratsn"], 0.45), edgecolor=INK), Patch(facecolor=tint(COL["label"], 0.45), edgecolor=INK, hatch=HATCH["label"])),
+          Patch(facecolor="#555555", edgecolor=INK),
           (Patch(facecolor=COL["dratsn"], edgecolor=INK), Patch(facecolor=COL["label"], edgecolor=INK, hatch=HATCH["label"]))]
-    a2.legend(hb, ["detection", "after detection"], loc="lower left", bbox_to_anchor=(0, 1.02), ncol=2, borderaxespad=0,
-              handlelength=2.2, handler_map={tuple: HandlerTuple(ndivide=None, pad=0)})
-    panel(a2, "b")
+    fig.legend(hb, ["detection", "eviction", "scheduling", "start"], loc="outside lower center", ncol=4,
+               handlelength=1.6, columnspacing=0.7, handletextpad=0.4, handler_map={tuple: HandlerTuple(ndivide=None, pad=0)})
+    panel(bl, "b")
+    # freeze the layout, then cut both axes and the bars at the break with two wavy lines
+    fig.canvas.draw(); fig.set_layout_engine("none")
+    pl, pr = bl.get_position(), br.get_position()
+    cx = (pl.x0 + pr.x1) / 2
+    br.xaxis.label.set_x((cx - pr.x0) / pr.width)
+    yy = np.linspace(pl.y0 - 0.012, pl.y1 + 0.012, 200)
+    amp, per = 0.0035, 0.045
+    wl = pl.x1 - 0.006 + amp * np.sin(2 * np.pi * (yy - pl.y0) / per)
+    wr = pr.x0 + 0.006 + amp * np.sin(2 * np.pi * (yy - pl.y0) / per)
+    from matplotlib.patches import Polygon
+    fig.add_artist(Polygon(np.c_[np.r_[wl, wr[::-1]], np.r_[yy, yy[::-1]]], closed=True, transform=fig.transFigure,
+                           facecolor="white", edgecolor="none", zorder=10))
+    for w_ in (wl, wr):
+        fig.add_artist(Line2D(w_, yy, transform=fig.transFigure, color=INK, lw=0.6, zorder=11))
     save(fig, "fig_e3_failover")
 
 
@@ -349,7 +415,11 @@ def fig_e5(e5):
     rates = e5["rates"]
     ser = [("tsn", "DRA-TSN stream", P_BLUE, "o"), ("noprog", "CNI", P_ORANGE, "s")]
     for p, lab, col, mk in ser:
-        a1.plot(rates, [e5["tag"][(p, r)][0] for r in rates], color=col, marker=mk, ms=3.5, lw=1.0, label=f"{lab} p50")
+        y50 = [e5["tag"][(p, r)][0] for r in rates]
+        a1.plot(rates, y50, color=col, marker=mk, ms=3.5, lw=1.0, label=f"{lab} p50")
+        a1.errorbar(rates, y50, yerr=[[y - e5["tci"][(p, r)][0] for y, r in zip(y50, rates)],
+                                      [e5["tci"][(p, r)][1] - y for y, r in zip(y50, rates)]],
+                    fmt="none", ecolor=INK, elinewidth=0.6, capsize=1.8, zorder=1.5)
         a1.plot(rates, [e5["tag"][(p, r)][1] for r in rates], color=col, marker=mk, ms=3.5, lw=1.0, ls="--",
                 mfc="white", label=f"{lab} p99")
     a1.set_xscale("log"); a1.set_xlabel("frames/s"); a1.set_ylabel("tagging time (µs)")
@@ -357,14 +427,26 @@ def fig_e5(e5):
     thousands(a1, "x"); grid(a1)
     a1.legend(loc="upper right", ncol=2, handlelength=2.2, borderpad=0.4, columnspacing=1.0)
     panel(a1, "a")
+    # (b) eBPF program time per frame: sum over every program the frame passes (measurement C)
     for p, lab, col, mk in ser:
-        a2.plot(rates, [e5["occ"][(p, r)] for r in rates], color=col, marker=mk, ms=3.5, lw=1.0, label=lab)
-    a2.set_xscale("log"); a2.set_yscale("log"); a2.set_xlabel("frames/s"); a2.set_ylabel("eBPF core occupancy (%)")
-    thousands(a2, "x"); grid(a2, "both")
-    from matplotlib.ticker import FuncFormatter
-    a2.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
-    a2.legend(loc="upper left", handlelength=2.2, borderpad=0.4)
+        yb = [e5["nsf"][(p, r)] for r in rates]
+        a2.plot(rates, yb, color=col, marker=mk, ms=3.5, lw=1.0, label=lab)
+        a2.errorbar(rates, yb, yerr=[[y - e5["nci"][(p, r)]["ci_lo"] for y, r in zip(yb, rates)],
+                                     [e5["nci"][(p, r)]["ci_hi"] - y for y, r in zip(yb, rates)]],
+                    fmt="none", ecolor=INK, elinewidth=0.6, capsize=1.8, zorder=1.5)
+    a2.set_xscale("log"); a2.set_xlabel("frames/s"); a2.set_ylabel("eBPF time per frame (ns)")
+    a2.set_ylim(0, max(e5["nsf"][(p, r)] for p in ("tsn", "noprog") for r in rates) * 1.25)
+    thousands(a2, "x", "y"); grid(a2)
+    a2.legend(loc="upper right", handlelength=2.2, borderpad=0.4)
     panel(a2, "b")
+    # is every error bar shorter than the marker (3.5 pt)? -> stated in the caption
+    fig.canvas.draw()
+    def bar_pt(ax, lo, hi, x):
+        (_, y0), (_, y1) = ax.transData.transform([(x, lo), (x, hi)])
+        return abs(y1 - y0) * 72 / fig.dpi
+    e5["ci_pt_a"] = max(bar_pt(a1, *e5["tci"][(p, r)][:2], r) for p in ("tsn", "noprog") for r in rates)
+    e5["ci_pt_b"] = max(bar_pt(a2, e5["nci"][(p, r)]["ci_lo"], e5["nci"][(p, r)]["ci_hi"], r) for p in ("tsn", "noprog") for r in rates)
+    print(f"E5 longest error bar: (a) {e5['ci_pt_a']:.2f} pt, (b) {e5['ci_pt_b']:.2f} pt (marker 3.5 pt)")
     save(fig, "fig_e5_overhead")
 
 
@@ -414,11 +496,12 @@ def contact_sheet(names):
 def tables(e1, e2, e3, e4, e5, e6):
     f = e2["fits"]
     sl = {arm: [f[(arm, D)][1] for D in e2["devs"]] for arm in ("dratsn", "baseline")}
-    rng = lambda v, nd: (f"{min(v):.{nd}f}–{max(v):.{nd}f}" if min(v) >= 0
+    rng = lambda v, nd: (f"{min(v):,.{nd}f}–{max(v):,.{nd}f}" if min(v) >= 0
                          else f"{min(v):.{nd}f} ~ {max(v):.{nd}f}").replace("-", "−")
     d5 = [e5["tag"][("tsn", r)][0] - e5["tag"][("noprog", r)][0] for r in e5["rates"]]
     ns = list(e5["nscall"].values())
-    oc = [e5["occ"][("tsn", r)] for r in e5["rates"]]
+    oc = [e5["occc"][("tsn", r)] for r in e5["rates"]]
+    nf = {p: [e5["nsf"][(p, r)] for r in e5["rates"]] for p in ("tsn", "noprog")}
     A = e3["arms"]
     e6s = ", ".join(f"{l}% {e6['out'][l]}/{fmt_int(e6['ph'][l].size)}" for l in e6["loads"])
     T = ["# 4절 요약 표", "",
@@ -427,9 +510,15 @@ def tables(e1, e2, e3, e4, e5, e6):
          f"| 충족 | 스트림 노드 배치 DRA-TSN {e1['on']['dratsn']}/{e1['n']['dratsn']}, baseline {e1['on']['baseline']}/{e1['n']['baseline']} (E1) "
          f"| 흐름 {e4['flows']}개, {fmt_int(e4['frames'])}프레임, 위반 {e4['viol']} (E4) |",
          f"| 비용 | 배치 시간 평균 차이 {e1['diff']:.1f} ms (E1); 노드당 기울기 DRA-TSN {rng(sl['dratsn'], 4)}, baseline {rng(sl['baseline'], 4)} ms/노드 (E2) "
-         f"| 태깅 시간 p50 차이(DRA-TSN − CNI) {rng(d5, 2)} µs; tsn_tx 실행 시간 {rng(ns, 0)} ns/호출; eBPF 코어 점유율 {oc[0]:.4f}–{oc[-1]:.2f}% (E5) |",
+         f"| 태깅 시간 p50 차이(DRA-TSN − CNI) {rng(d5, 2)} µs; 프레임당 eBPF 실행 시간 DRA-TSN {rng(nf['tsn'], 0)} ns, CNI {rng(nf['noprog'], 0)} ns (E5) |",
          f"| 유지 | 스트림 노드 재배치 DRA-TSN {A['dratsn']['on']}/{A['dratsn']['n']}, baseline(label) {A['label']['on']}/{A['label']['n']} (E3) "
          f"| 부하별 구간 밖 프레임 {e6s} (E6) |", ""]
+    T += ["## E5 eBPF 코어 점유율 (측정 C, 송신 구간 기준, %)", "",
+          f"프레임이 지나는 eBPF 프로그램(veth tcx ingress, eno1 egress) 실행 시간의 합 ÷ 송신 구간. 실행 {e5['runs_c']}회 합계. "
+          "DRA-TSN = tsn 경로(tsn_tx + tsn_tx_guard), CNI = noprog 경로(cil_from_container + tsn_tx_guard + cil_to_netdev).", "",
+          "| 프레임/초 | DRA-TSN | CNI |", "|---|---|---|"]
+    T += [f"| {fmt_int(r)} | {e5['occc'][('tsn', r)]:.4f} | {e5['occc'][('noprog', r)]:.4f} |" for r in e5["rates"]]
+    T += [""]
     open(os.path.join(HERE, "summary_table.md"), "w").write("\n".join(T))
     sd, sl3 = A["dratsn"]["seg"], A["label"]["seg"]
     g = e3["env"].get("node_monitor_grace_period", "")
@@ -448,21 +537,26 @@ def tables(e1, e2, e3, e4, e5, e6):
          "## fig_e2_scale (E2)", "",
          f"배치 완료 시간은 노드 수에 선형으로 늘며, 기울기는 DRA-TSN {sl['dratsn'][0]:.4f}(스트림 {e2['devs'][0]})·{sl['dratsn'][1]:.4f}(스트림 {e2['devs'][1]}) ms/노드, no claim {rng(sl['baseline'], 4)} ms/노드이다. "
          f"노드 {fmt_int(1000)} 이하에서는 고정 비용(선형 적합 절편 차이 {min(e2['fixed']):.0f}–{max(e2['fixed']):.0f} ms)이 차이의 대부분이다. "
-         f"KWOK 클러스터에서 Pod 10개를 한꺼번에 만들어 칸마다 {n2} 반복했고, 점은 평균과 95% 신뢰구간, 선은 회차 전체에 대한 최소제곱 적합이다. "
+         f"KWOK 클러스터에서 Pod 10개를 한꺼번에 만들어 칸마다 {n2} 반복했고, 점은 평균, 오차 막대는 평균의 95% 신뢰구간(회차 단위 값, t 분포)이며 노드 2,000 이하에서는 대부분 표식보다 짧아 가려진다. 선은 회차 전체에 대한 최소제곱 적합이다. "
          "그림의 placement completion time은 배치 완료 시간, nodes in cluster는 클러스터 노드 수, streams는 총 장치(스트림) 수, no claim은 장치 요구가 없는 Pod이다.", "",
          "## fig_e3_failover (E3)", "",
          f"노드를 멈춘 뒤 DRA-TSN Pod는 {A['dratsn']['n']}회 모두 스트림 노드로 다시 배치되었고(태깅 {A['dratsn']['tagged']}/{A['dratsn']['n']}), 노드 라벨로 지정한 Pod(node label)는 {A['label']['on']}/{A['label']['n']}회만 스트림 노드로 갔다. "
          f"정지부터 새 Pod Ready까지 평균 {A['dratsn']['ready']['mean']:.2f} s(DRA-TSN), {A['label']['ready']['mean']:.2f} s(node label) 중 {sd['detect']['mean']:.2f} s는 Kubernetes 기본 설정(grace period {g.rstrip('s')} s)에 따른 이상 감지이고, 감지 뒤 구간은 DRA-TSN {sum(sd[k]['mean'] for k in ('evict', 'schedule', 'start')):.2f} s, node label {sum(sl3[k]['mean'] for k in ('evict', 'schedule', 'start')):.2f} s로 차이는 주로 스케줄(DRA-TSN {sd['schedule']['mean']*1000:.0f} ms, node label {sl3['schedule']['mean']*1000:.0f} ms)에 있다(단계별 시간은 표). "
-         f"구성마다 {A['dratsn']['n']}회 kubelet과 containerd를 정지했고, (b)의 시간은 {A['dratsn']['n']}회 평균이다. node label은 노드 라벨과 nodeSelector로 TSN 노드를 지정한 Pod이다. "
-         "그림의 node with TSN path·node without TSN path는 TSN 경로가 있는 노드·없는 노드, re-placements는 재배치 횟수, detection은 이상 감지, after detection은 감지 뒤 구간(축출, 스케줄, 기동의 합), node label은 노드 라벨 지정 Pod이다.", "",
+         f"구성마다 {A['dratsn']['n']}회 kubelet과 containerd를 정지했다. (b)의 막대는 단계마다 {A['dratsn']['n']}회 평균을 쌓은 것이며, 가로축은 0~1 s와 39~41.5 s 사이를 물결선 자리에서 한 번 끊었으므로 감지 구간의 길이는 막대로 읽지 않고 적힌 값으로 읽는다. node label은 노드 라벨과 nodeSelector로 TSN 노드를 지정한 Pod이다. "
+         "그림의 node with TSN path·node without TSN path는 TSN 경로가 있는 노드·없는 노드, re-placements는 재배치 횟수, time from node stop은 정지 명령부터의 시간, detection은 이상 감지(정지 → NotReady), eviction은 축출(NotReady → 삭제 표시), scheduling은 스케줄(삭제 표시 → 배치), start는 기동(배치 → Ready)이다.", "",
          "## fig_e5_overhead (E5)", "",
          f"태깅 시간(호스트 쪽 veth 진입 → NIC 송신 탭) p50은 DRA-TSN 스트림 {min(e5['tag'][('tsn', r)][0] for r in e5['rates']):.2f}–{max(e5['tag'][('tsn', r)][0] for r in e5['rates']):.2f} µs, "
          f"CNI {min(e5['tag'][('noprog', r)][0] for r in e5['rates']):.2f}–{max(e5['tag'][('noprog', r)][0] for r in e5['rates']):.2f} µs로, "
          f"속도 {fmt_int(e5['rates'][0])}–{fmt_int(e5['rates'][-1])} 프레임/초 전체에서 DRA-TSN 스트림이 {min(-v for v in d5):.2f}–{max(-v for v in d5):.2f} µs 짧았다. "
-         f"eBPF 프로그램의 코어 점유율은 송신 속도에 비례해 DRA-TSN 스트림(tsn_tx + tsn_tx_guard) {oc[0]:.4f}%({fmt_int(e5['rates'][0])} 프레임/초)에서 {oc[-1]:.2f}%({fmt_int(e5['rates'][-1])} 프레임/초)였다. "
-         f"(a)는 속도·경로마다 {fmt_int(e5['n'])}프레임(실행 {e5['runs']}회, 실행마다 {fmt_int(e5['n'] // e5['runs'])}프레임)을 한 노드의 시계로 잰 p50(실선)과 p99(점선)이다. "
-         f"(b)는 bpf_stats로 잰 프로그램 실행 시간의 합을 송신 구간(첫 프레임 ~ 마지막 프레임)으로 나눈 값이며, 실행 {e5['runs_b']}회 합계이다. CNI는 eBPF 프로그램이 붙지 않은 요구 없는 Pod로, NIC의 tsn_tx_guard만 지난다. "
-         "그림의 tagging time은 태깅 시간, DRA-TSN stream은 TSN 경로, CNI는 Cilium 경로, eBPF core occupancy는 eBPF 프로그램의 코어 점유율이다.", "",
+         f"프레임 하나가 지나는 eBPF 프로그램의 실행 시간은 DRA-TSN 스트림 {rng(nf['tsn'], 0)} ns(tsn_tx + tsn_tx_guard), CNI {rng(nf['noprog'], 0)} ns(Cilium의 cil_from_container + cil_to_netdev와 tsn_tx_guard)였다. "
+         f"(a)는 속도·경로마다 {fmt_int(e5['n'])}프레임(실행 {e5['runs']}회, 실행마다 {fmt_int(e5['n'] // e5['runs'])}프레임)을 한 노드의 시계로 잰 p50(실선)과 p99(점선)이며, "
+         f"p50의 오차 막대는 실행별 p50 {e5['runs']}개로 낸 95% 신뢰구간(t 분포)"
+         + (f"으로 모든 점에서 표식보다 작아 표식에 가려진다. " if e5.get("ci_pt_a", 99) < 3.5 else "이다. ")
+         + f"(b)는 bpf_stats로 잰 프로그램별 호출당 실행 시간을 프레임이 지나는 프로그램(송신 Pod의 호스트 쪽 veth tcx ingress, eno1 tcx egress)에 대해 더한 값으로, 실행 {e5['runs_c']}회 합계이고, "
+         f"오차 막대는 실행별 값 {e5['runs_c']}개로 낸 95% 신뢰구간(t 분포)"
+         + (f"이며 모든 점에서 표식보다 작아 표식에 가려진다. " if e5.get("ci_pt_b", 99) < 3.5 else "이다. ")
+         + "CNI는 eBPF 프로그램을 붙이지 않은 요구 없는 Pod의 경로이다. 코어 점유율은 표로 둔다. "
+         "그림의 tagging time은 태깅 시간, DRA-TSN stream은 TSN 경로, CNI는 Cilium 경로, eBPF time per frame은 프레임 하나의 eBPF 프로그램 실행 시간이다.", "",
          "## fig_e6_load (E6)", "",
          f"IT 부하 {', '.join(l + '%' for l in e6['loads'])}에서 OT 프레임은 하나도 할당 구간 밖으로 나가지 않았다({e6s}). "
          f"주기 {e6['cyc']:g} ms, OT 구간 {e6['gate'] - e6['guard']:g} ms, 가드 밴드 {e6['guard']*1000:.0f} µs의 taprio(소프트웨어 모드)에서 실행 {', '.join(str(e6['runs'][l]) for l in e6['loads'])}회, 실행마다 {fmt_int(e6['ph'][e6['loads'][0]].size // e6['runs'][e6['loads'][0]])}프레임을 eno1 송신 캡처로 판정했다(막대 폭 50 µs). "
@@ -472,12 +566,16 @@ def tables(e1, e2, e3, e4, e5, e6):
     # E3 phase times (the former figure panel), mean of the trials, seconds
     rows = [("detect", "이상 감지 (정지 → NotReady)"), ("evict", "축출 (NotReady → 삭제 표시)"),
             ("schedule", "스케줄 (삭제 표시 → 배치)"), ("start", "기동 (배치 → Ready)")]
-    T3 = ["# E3 단계별 시간 (s, 평균)", "",
+    T3 = ["# E3 단계별 시간 (s)", "",
           f"e3_failover/results/paper4, 구성마다 {A['dratsn']['n']}회. 각 단계는 이전 단계부터의 시간, 합계는 정지 명령부터 새 Pod Ready까지. "
-          f"이상 감지는 Kubernetes 기본 설정(node-monitor-grace-period {g})에 따른다. baseline = 노드 라벨 + nodeSelector.", "",
-          "| 단계 | DRA-TSN | baseline |", "|---|---|---|"]
-    T3 += [f"| {lab} | {sd[k]['mean']:.3f} | {sl3[k]['mean']:.3f} |" for k, lab in rows]
-    T3 += [f"| 합계 (정지 → Ready) | {A['dratsn']['ready']['mean']:.2f} | {A['label']['ready']['mean']:.2f} |", ""]
+          f"이상 감지는 Kubernetes 기본 설정(node-monitor-grace-period {g})에 따른다. baseline = 노드 라벨 + nodeSelector. "
+          "중위수, P95, P99는 회차별 값의 분위수(numpy 선형 보간).", "",
+          "| 단계 | DRA-TSN 평균 | DRA-TSN 중위수 | DRA-TSN P95 | DRA-TSN P99 | baseline 평균 | baseline 중위수 | baseline P95 | baseline P99 |",
+          "|---|---|---|---|---|---|---|---|---|"]
+    pq = lambda st: " | ".join(f"{np.percentile(st['x'], v):.3f}" for v in (50, 95, 99))
+    T3 += [f"| {lab} | {sd[k]['mean']:.3f} | {pq(sd[k])} | {sl3[k]['mean']:.3f} | {pq(sl3[k])} |" for k, lab in rows]
+    rd, rl = A["dratsn"]["ready"], A["label"]["ready"]
+    T3 += [f"| 합계 (정지 → Ready) | {rd['mean']:.2f} | {pq(rd)} | {rl['mean']:.2f} | {pq(rl)} |", ""]
     open(os.path.join(HERE, "table_e3_stages.md"), "w").write("\n".join(T3))
     print("wrote summary_table.md captions.md table_e3_stages.md")
 

@@ -227,6 +227,10 @@ E3 절차 변경 (`failover.py`)
 - 복구 소요 중앙값 103 s(이전 실행 49 s). 데몬 재시작 대신 kubelet의 claim unprepare(시작 뒤 약 60 s)와 맵 정리를 기다리기 때문.
 - 이전 실행(paper4-restart)과 비교: 재배치·태깅 결과 같음. 정지 → 기동 평균 39.56 → 41.31 s는 NotReady 감지 시점 차이(37.67 → 39.46 s)이고 DRA 경로 구간(축출 → 기동)은 비슷하다.
 
+그림 (b) 수정(2026-12-23, 지시서 8.4, 재실험 없음, `results/paper4/failover.csv`)
+- 가로축을 한 번 끊음: 0~1 s와 39~41.5 s, 끊은 자리는 축과 막대 양쪽에 물결선. 막대 두 개(DRA-TSN, node label)에 감지·축출·스케줄·기동 네 구간(100회 평균)을 쌓고 값을 적음(감지 39.5 s, 축출·스케줄은 막대 밖). (a)는 그대로.
+- `table_e3_stages.md`에 단계별 중위수, P95, P99 열을 더함.
+
 ## E4. 태깅과 수신
 
 결정
@@ -303,6 +307,30 @@ Cilium 경로와의 차이 원인 진단(2026-12-21 09:25 UTC, 측정 B 뒤, 논
 - 사용자 질문: Cilium도 BPF masquerade로 호스트 라우팅을 건너뛰는데 왜 차이가 나는가. 확인: w1 Cilium 1.18.6 `Routing: Tunnel [vxlan], Host: BPF`, `Masquerading: BPF`, `Attach Mode: TCX`. CNI 경로 프레임도 eno1에서 src 192.168.1.1로 SNAT되어 나간다. 즉 두 경로 모두 호스트 IP 스택을 거치지 않는다. paper4 절에 적은 "호스트 라우팅 우회 때문"은 정확한 설명이 아니다.
 - bpf_stats를 잠시 켜고 1,000 fps × 10,000프레임을 경로마다 한 번 보내 veth·eno1의 모든 tc 프로그램 실행 시간을 쟀다(ns/호출): noprog: cil_from_container 1,248 + tsn_tx_guard 60 + cil_to_netdev 673 = 1,981; cni: tsn_tx 98 + cil_from_container 1,218 + guard 61 + cil_to_netdev 626 = 2,003; tsn: tsn_tx 284 + guard 99 = 383(cil_to_netdev는 가드의 TCX_PASS로 돌지 않음).
 - 해석: 차이는 eBPF 프로그램이 하는 일의 양이다. Cilium의 from-container는 서비스(KPR) 조회, ipcache·정책 조회, conntrack, FIB 조회 뒤 bpf_redirect_neigh를 하고, NIC egress의 cil_to_netdev가 BPF masquerade(NAT 맵 조회·갱신, 체크섬 수정)를 한다. tsn_tx는 해시 조회 한 번, 고정 SNAT, L2 재작성, VLAN 태그 뒤 bpf_redirect이고 가드가 cil_to_netdev를 건너뛴다. 프로그램 시간 차이 약 1.6 µs(bpf_stats 켠 상태)는 측정 A의 태깅 시간 p50 차이 1.29 µs(1,000 fps)와 크기가 맞는다. 대가로 TSN 스트림 프레임에는 Cilium의 정책, conntrack, 관측이 적용되지 않는다.
+
+### E5 추가: 측정 C와 P95 (지시서 8절, 2026-12-23)
+
+8.1 측정 C(Cilium 프로그램을 포함한 CPU)
+- 2026-12-23 16:31~17:21 UTC, `results/paper5`(run_c.env, meta_c.csv, progs_c.csv), 배포 빌드(`:dev`, sha256:39429519…, buildcheck: deploy, 재배포 없음), bpf_stats 1(측정 동안만, 끝나고 0 확인), 5회 × 8개 속도 × 3경로, 측정마다 10,000프레임. 손실·캡처 드롭 0. 실패·제외 실행 없음.
+- 방법: run.sh `MODE=C`. 노드 스크립트 `node/bpfstats_all.py`가 송신 전후에 두 Pod의 호스트 쪽 veth tcx ingress와 eno1 tcx egress에 붙은 프로그램을 `bpftool net show`로 id·순서까지 읽고, `bpftool prog show`로 호출 수가 0보다 큰 모든 프로그램의 run_cnt/run_time_ns를 읽는다. 측정마다 증분이 있는 프로그램을 progs_c.csv에 한 행씩 둔다.
+- 읽은 훅의 프로그램(w1): 요구 Pod veth = tsn_tx(0번), cil_from_container(1번); 요구 없는 Pod veth = cil_from_container; eno1 egress = tsn_tx_guard(0번), cil_to_netdev(1번). eno1에는 그 밖에 XDP tsn_rx와 tcx ingress cil_from_netdev가 있으나 송신 경로가 아니다.
+- '프레임이 지남'은 호출 수 ≥ 측정 프레임의 절반으로 골랐고, 결과가 설계와 같다: tsn = tsn_tx + tsn_tx_guard(cil_from_container는 조건당 4~20회만, cil_to_netdev는 0회 → 가드의 TCX_PASS로 돌지 않음 확인), cni = tsn_tx + cil_from_container + tsn_tx_guard + cil_to_netdev, noprog = cil_from_container + tsn_tx_guard + cil_to_netdev. eno1 프로그램의 호출 − 프레임은 0~+14.
+- 그 밖의 tc 프로그램: 읽은 훅 밖에서 프레임 수만큼 돈 sched_cls 프로그램은 없다(summary 11.3). 대신 Cilium의 cgroup 소켓 훅 `cil_sock4_sendmsg`(cgroup_sock_addr, tc 아님)가 세 경로 모두 sendto마다 돈다(203~374 ns/호출). tc가 아니고 세 경로에 같으므로 합계에 넣지 않고 11.3에 적었다.
+- 결과(프레임당 ns, 100 → 50,000 fps): tsn 579 → 350, noprog 2,818 → 1,683, cni 3,022 → 1,762. 점유율(송신 구간 기준) tsn 0.0058 → 1.75%, noprog 0.028 → 8.41%.
+- 튀는 실행: cni@2000 run1에서 cil_to_netdev가 1,587 ns/호출(다른 실행 약 625 ns)이라 이 조건의 95% 신뢰구간이 넓다(2,156 [1,528, 2,785]). 원인은 확인하지 않았고 제외하지 않는다. 그림에는 cni를 그리지 않는다.
+- 코어 점유율의 분모는 송신 구간으로 통일했다(측정 B의 summary 6절도 송신 구간 값을 주 값, 측정 구간 값을 참고 열로 바꿈).
+- Cilium 버전: 4노드(alpha-m1, w1~w3) agent 모두 1.18.6(95896696), DaemonSet 이미지 `quay.io/cilium/cilium:v1.18.6`. 원고 표 1의 1.19.2는 틀렸다.
+
+8.2 그림 (b) 교체
+- (b) = 프레임 하나가 지나는 eBPF 프로그램 실행 시간(ns, 일반 축), 가로축 프레임 속도(로그). 선: DRA-TSN 스트림(tsn 경로 합계), CNI(noprog 경로 합계). 점유율은 `summary_table.md`에 속도별 표로 둔다.
+
+8.3 P95와 신뢰구간(재측정 없음, 원시 파일에서 재계산)
+- summary 표 1·3·4에 p95 열. 표 1에 실행별 p50 6개의 평균과 95% 신뢰구간(t, 자유도 5). 표 2에 tsn − noprog(그리고 cni − noprog)의 실행별 차이 6개로 같은 구간. tsn − noprog 구간은 8개 속도 모두 0을 포함하지 않는다(예: 1,000 fps −1.285 [−1.308, −1.263] µs).
+
+그림 오차 막대(2026-12-23 사용자 지시)
+- fig_e5 (a): p50 점에 실행별 p50 6개로 낸 95% 신뢰구간. 점은 합친 분포의 p50이고 막대는 실행별 평균 ± 반폭. 가장 긴 막대 1.14 pt < 표식 3.5 pt → 막대를 표식 아래에 그려 가려지며, 캡션에 적었다.
+- fig_e5 (b): 측정 C의 실행별 프레임당 값 5개로 낸 95% 신뢰구간(실행마다 같은 프로그램 집합의 ns/호출 합). 가장 긴 막대 3.30 pt < 표식 → 캡션에 적었다. 실행별 값은 `cpu_c_runs.csv`.
+- fig_e2: 이미 규모·구성별 회차 값으로 낸 평균의 95% 신뢰구간(t) 오차 막대가 있어 그림은 그대로이고, 캡션에 이를 명시했다.
 
 ## E6. IT 혼재 부하
 
