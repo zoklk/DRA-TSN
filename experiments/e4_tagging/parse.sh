@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Parse fig_tagging pcaps with tshark.
+# Parse E4 pcaps with tshark.
 #   ./parse.sh results/<RUN>
 # Produces:
 #   summary.csv  scenario,point,total,tagged_correct,tagged_wrong,untagged,delivered

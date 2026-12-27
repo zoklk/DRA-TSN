@@ -76,7 +76,7 @@ claims_gone() { [ -z "$(k get resourceclaims -n "$NS" -o name 2>/dev/null)" ]; }
 #   verify the 4 canonical cell-A streams exist in mock-cnc, restore missing.
 #   Defaults reproduce the original single-node behaviour. A second TSN node gets
 #   the same cell-A domain under distinct stream ids (suffix), so one CEL selector
-#   on domainId matches devices on both nodes (fig_twin needs a reschedule target).
+#   on domainId matches devices on both nodes (a reschedule needs a second target).
 #   The 5th arg declares the CNC path's accumulated-latency for this node's
 #   streams; slack = MAX_LATENCY_NS - acc feeds the tsn-scheduler score only.
 ensure_streams() {

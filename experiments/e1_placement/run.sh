@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # E1 (paper4): placement correctness + placement time, baseline vs DRA-TSN.
-# Spec: paper/experiments.md E1. Derived from ../fig_placement/run.sh.
+# Spec: paper/experiments.md E1.
 #
 # Topology (E0): three TSN nodes; streams only on STREAM_NODES (alpha-w1, alpha-w2).
 #   baseline: pod WITHOUT a ResourceClaim -> placed by compute resources only.

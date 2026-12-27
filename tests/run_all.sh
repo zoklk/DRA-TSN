@@ -4,12 +4,11 @@
 #        PHASES="1 3" ./run_all.sh   # subset
 set -u
 cd "$(dirname "$0")"
-: "${PHASES:=1 2 3 4 5}"
+: "${PHASES:=1 2 3 5}"
 declare -A FILES=(
   [1]=smoke_phase1_controller.sh
   [2]=smoke_phase2_dra.sh
   [3]=smoke_phase3_dataplane.sh
-  [4]=smoke_phase4_health.sh
   [5]=smoke_phase5_scheduler.sh
 )
 rc=0

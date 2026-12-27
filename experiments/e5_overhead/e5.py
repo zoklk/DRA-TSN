@@ -2,7 +2,7 @@
 """E5 measurement driver (run from alpha-m1 by run.sh).
 
 Usage: e5.py <out_dir> <runs> <rates> [paths]   e.g. e5.py results/paper5 5 "100 1000" "tsn cni noprog"
-Env:   SSH_PASS, NODE_IP (TSN node mgmt IP), NS, COUNT (frames per measurement),
+Env:   SSH_PASS, SSH_USER (default netai), NODE_IP (TSN node mgmt IP), NS, COUNT (frames per measurement),
        FIRST_RUN (default 1), TAI_OFF_NS (CLOCK_TAI - CLOCK_REALTIME on the node),
        MODE  A    = time (measurement build, bpf_stats off): per-frame t0, t_in, t1, t2, t_nic
              B    = CPU  (bpf_stats on): run_cnt/run_time_ns deltas, mpstat, sender times
@@ -44,6 +44,7 @@ MODE = E.get("MODE", "A")
 TAG = E.get("TAG", MODE)
 STATS = MODE in ("B", "COST", "C")
 NODE_IP = E.get("NODE_IP", "192.168.110.12")
+SSH_USER = E.get("SSH_USER", "netai")
 NS = E.get("NS", "dratsn-test")
 COUNT = int(E.get("COUNT", "10000"))
 TAI_OFF = int(E.get("TAI_OFF_NS", "0"))
@@ -54,7 +55,7 @@ if len(sys.argv) > 4:
     PATHS = [p for p in PATHS if p[0] in sys.argv[4].split()]
 RAW = os.path.join(out, "raw"); os.makedirs(RAW, exist_ok=True)
 SSH = ["sshpass", "-e", "ssh", "-o", "StrictHostKeyChecking=accept-new", "-o", "ControlMaster=auto",
-       "-o", "ControlPath=/tmp/claude-e5-ssh-%h", "-o", "ControlPersist=30m", f"netai@{NODE_IP}"]
+       "-o", "ControlPath=/tmp/dratsn-e5-ssh-%h", "-o", "ControlPersist=30m", f"{SSH_USER}@{NODE_IP}"]
 ENV = dict(os.environ, SSHPASS=E["SSH_PASS"])
 
 
@@ -198,8 +199,8 @@ for run in range(FIRST, FIRST + runs):
                 u, s_ = (sec(x) for x in tl[1].split())
             # files
             lp = os.path.join(RAW, f"{tag}.pcap")
-            subprocess.run(["sshpass", "-e", "scp", "-o", "ControlPath=/tmp/claude-e5-ssh-%h",
-                            f"netai@{NODE_IP}:/tmp/e5/cap.pcap", lp], env=ENV, capture_output=True)
+            subprocess.run(["sshpass", "-e", "scp", "-o", "ControlPath=/tmp/dratsn-e5-ssh-%h",
+                            f"{SSH_USER}@{NODE_IP}:/tmp/e5/cap.pcap", lp], env=ENV, capture_output=True)
             err = sudo("cat /tmp/e5/cap.err").stdout
             dm = re.search(r"(\d+) packets dropped by kernel", err)
             mp = mpstat_avg(sudo("cat /tmp/e5/mp.txt").stdout) if STATS else {}

@@ -283,13 +283,6 @@ func (l *Loader) TxFlows() *ebpf.Map   { return l.tx.TxFlows }
 func (l *Loader) RxFlows() *ebpf.Map   { return l.rx.RxFlows }
 func (l *Loader) XdpDevmap() *ebpf.Map { return l.rx.XdpDevmap }
 
-// Latency-measurement timeline maps (kept in the deployed build), pinned under pinDir as tx_ts/rx_ts.
-// Read from a shell with `bpftool map dump pinned /sys/fs/bpf/tsn/tx_ts`. Stale
-// entries from a prior run are filtered by the collector via absolute TAI time
-// (any timestamp < run start = leftover), so no per-run clear is needed.
-func (l *Loader) TxTs() *ebpf.Map { return l.tx.TxTs }
-func (l *Loader) RxTs() *ebpf.Map { return l.rx.RxTs }
-
 // Close releases program/map handles (pinned objects persist in bpffs).
 func (l *Loader) Close() {
 	l.tx.Close()

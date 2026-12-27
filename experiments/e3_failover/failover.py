@@ -57,7 +57,7 @@ VLAN, PCP = E.get("TX_VLAN", "200"), E.get("TX_PCP", "6")
 IMAGE = E.get("E3_IMAGE", "nicolaka/netshoot")
 TMPL = "e3-tx-claim"
 TIMEOUT_MOVE = 240
-SSH_CTL = f"/tmp/claude-e3-ssh-%h"
+SSH_CTL = f"/tmp/dratsn-e3-ssh-%h"
 
 config.load_kube_config(context=E.get("KCTX") or None)
 v1 = client.CoreV1Api(); apps = client.AppsV1Api(); co = client.CustomObjectsApi()

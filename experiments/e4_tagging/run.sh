@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # E4 (paper4): tagging and reception, FRAMES per flow per run, RUNS runs.
-# Spec: paper/experiments.md E4 (+ 2절 frame-level rules). One run = run_once.sh
-# (copied from fig_tagging/run.sh): TX baseline (claimless pod), TX mix (claimed
+# Spec: paper/experiments.md E4 (+ 2절 frame-level rules). One run = run_once.sh:
+# TX baseline (claimless pod), TX mix (claimed
 # pod, OT :4840 interleaved with IT :9999), RX baseline (no claim, rx_flows empty),
 # RX mix (OT talker / IT talker interleaved). parse.sh classifies every frame.
 # Needs SSH_PASS in the environment.

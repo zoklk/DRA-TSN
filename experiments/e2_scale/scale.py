@@ -9,7 +9,7 @@ The <claim_pods> create requests are sent concurrently (one thread each) after a
 watch has been opened, so the batch reaches the API server at once.
 makespan_ms: monotonic clock from just before the first create request to the
 watch event in which the last pod has spec.nodeName (API client, ms resolution;
-replaces fig_scale's 100 ms kubectl polling).
+replaces 100 ms kubectl polling).
 pod_mean_ms / pod_max_ms: per pod, its own create request -> its bound event.
 Arms alternate order per repeat (odd: baseline first, even: dratsn first).
 overflow (optional, dratsn, first repeat only): one extra claim pod beyond

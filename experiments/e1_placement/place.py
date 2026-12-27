@@ -4,7 +4,7 @@
 Usage: place.py <csv> <trials> <ns> <claim_template>
 Appends rows  arm,trial,node,sched_ms  (arm = baseline | dratsn).
 
-Timing (replaces the kubectl-wait timing of fig_placement, ~100 ms resolution):
+Timing (replaces kubectl-wait timing, ~100 ms resolution):
   t0 = monotonic clock just before the Pod create request is sent
   t1 = monotonic clock when the watch delivers the Pod with spec.nodeName set
 The watch starts at the resourceVersion returned by the create call, so the

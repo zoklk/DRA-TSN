@@ -8,7 +8,7 @@
 # either arm). vlanId/pcp/dst are data-plane fields and are NOT selectable (only
 # streamId/direction/domainId/ifName are) — see pkg/resourceslice/publisher.go.
 # Requires the cell-A streams to exist in the CNC (tests/loop.sh scenario POSTs all
-# four). Driven by tests/dataplane_e2e.sh; latency probe = examples/mock-vplc.
+# four). Driven by tests/dataplane_e2e.sh; latency probe = experiments/e5_overhead/mock-vplc.
 apiVersion: resource.k8s.io/v1
 kind: ResourceClaimTemplate
 metadata:
@@ -50,7 +50,7 @@ spec:
   restartPolicy: Never
   containers:
     - name: vplc
-      # netshoot = a shell + tools; the busy-poll probe (examples/mock-vplc) is a
+      # netshoot = a shell + tools; the busy-poll probe (experiments/e5_overhead/mock-vplc) is a
       # static binary `kubectl cp`'d in and exec'd. NRI injects TSN_STREAMS (all 4
       # streams) so the probe's ARMS list mirrors what the data plane programmed.
       image: nicolaka/netshoot

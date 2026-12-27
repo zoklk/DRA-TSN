@@ -67,14 +67,14 @@ kubectl -n kube-system rollout restart ds/cilium
 
 ## 4. mock-vPLC 배포 + 측정 바이너리 실행
 
-측정 코드 = `examples/mock-vplc`의 **static C 바이너리**(`mock_vplc`, busy-poll). 이미지 빌드 안 함 —
+측정 코드 = `experiments/e5_overhead/mock-vplc`의 **static C 바이너리**(`mock_vplc`, busy-poll). 이미지 빌드 안 함 —
 netshoot pod에 바이너리만 `cp`해서 실행.
 
 ```bash
 # 1. pod 띄우기 (netshoot + TSN ResourceClaim)
 kubectl apply -f deployments/examples/mock-vplc.yaml      # 또는 ./scripts/vplc-deploy.sh apply
 # 2. 바이너리 빌드 + 주입
-cd examples/mock-vplc && make                             # → mock_vplc (static)
+cd experiments/e5_overhead/mock-vplc && make              # → mock_vplc (static)
 kubectl -n dratsn-test cp mock_vplc mock-vplc:/tmp/mock_vplc
 # 3. 격리코어(2)에 핀해서 실행
 kubectl -n dratsn-test exec -i mock-vplc -- \

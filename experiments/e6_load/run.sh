@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # E6 (paper4): OT gate-window compliance under IT load, real cluster (alpha-w1).
 # Spec: paper/experiments.md E6, details in paper/procedures.md E6.
-# taprio: cycle and windows of ../fig_tagging/run_taprio.sh plus a guard band (GUARD_NS):
+# taprio: two windows plus a guard band (GUARD_NS):
 #   cycle 10 ms; tc1 (PCP 6) [0, 2.45 ms); all closed [2.45, 2.5 ms); tc0 [2.5, 10 ms)
 # OT: claimed pod mock-vplc runs mock_vplc to the stream dst 192.168.1.11:4840,
 #     COUNT frames at OT_RATE Hz (77 Hz = 12.99 ms, never aligned to the cycle, so
-#     send phases sweep the whole cycle; replaces fig_tagging's 13 ms shell loop).
+#     send phases sweep the whole cycle; replaces an earlier 13 ms shell loop).
 # IT: iperf3 UDP from a claimless pod on the same node through the same NIC to an
 #     iperf3 server on alpha-w2's isolated-net address; load = 0, 50 %, 90 % of the
 #     link capacity measured first without taprio and without OT.
@@ -97,7 +97,7 @@ fi
 info "capacity = $CAPACITY_MBPS Mbit/s"
 [ -n "$CAPACITY_MBPS" ] || { fail "capacity not measured"; summary; exit 1; }
 
-# --- taprio (configuration of fig_tagging/run_taprio.sh) ---
+# --- taprio ---
 BASE_NS="$(node_ssh "$NODE_IP" "python3 -c 'import time; t=time.clock_gettime_ns(time.CLOCK_TAI)+3_000_000_000; print(t - t % $CYCLE_NS)'")"
 BE_NS=$((CYCLE_NS - TSN_GATE_NS)); OPEN_NS=$((TSN_GATE_NS - GUARD_NS))
 node_sudo "$NODE_IP" "tc qdisc replace dev $TSN_IFACE root taprio num_tc 2 \

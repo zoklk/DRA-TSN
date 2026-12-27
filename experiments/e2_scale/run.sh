@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # E2 (paper4): scheduler-side scale of TSN-aware placement on KWOK.
-# Spec: paper/experiments.md E2. Derived from ../fig_scale/run.sh.
+# Spec: paper/experiments.md E2.
 #
 # kwokctl runs a real kube-apiserver + kube-scheduler + controller-manager with
 # N fake nodes (no kubelet). ResourceSlices are injected synthetically: the

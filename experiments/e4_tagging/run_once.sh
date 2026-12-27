@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# E4 (paper4) one run — copied from ../fig_tagging/run.sh; changes: FRAMES default
-# 10000 per flow, capture window sized to the frame count, PHASE name.
-# fig_tagging: per-flow selective bypass — OT and IT flows sent CONCURRENTLY
+# E4 (paper4) one run: FRAMES default 10000 per flow, capture window sized to the
+# frame count.
+# Per-flow selective bypass — OT and IT flows sent CONCURRENTLY
 # (interleaved) over the same path, classified per packet afterwards.
 #
 #   TX mix: pod alternates :4840 (OT, registered 4-tuple) / :9999 (IT, map miss)
