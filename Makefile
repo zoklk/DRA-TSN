@@ -9,7 +9,8 @@ BINDIR   := bin
 
 CMDS := controller mock-cnc kubeletplugin
 
-.PHONY: all build generate bpf vmlinux image push clean test fmt vet
+.PHONY: all build generate bpf vmlinux image push clean test fmt vet \
+	build-scheduler image-scheduler push-scheduler test-scheduler
 
 all: generate build
 
@@ -20,6 +21,10 @@ build:
 		echo "build $$c"; \
 		CGO_ENABLED=0 go build -o $(BINDIR)/$$c ./cmd/$$c || exit 1; \
 	done
+
+## build-scheduler: optional second scheduler (separate Go module, not used in E1-E6)
+build-scheduler:
+	@mkdir -p $(BINDIR)
 	@echo "build tsn-scheduler"
 	@cd scheduler && CGO_ENABLED=0 go build -o ../$(BINDIR)/tsn-scheduler ./cmd/tsn-scheduler
 
@@ -37,6 +42,8 @@ bpf:
 
 test:
 	go test ./... 2>&1
+
+test-scheduler:
 	cd scheduler && go test ./... 2>&1
 
 fmt:
@@ -50,6 +57,8 @@ image:
 	docker build -f deployments/Dockerfile.controller -t $(REGISTRY)/dratsn-controller:$(TAG) .
 	docker build -f deployments/Dockerfile.mock-cnc   -t $(REGISTRY)/dratsn-mock-cnc:$(TAG) .
 	docker build -f deployments/Dockerfile.kubeletplugin -t $(REGISTRY)/dratsn-driver:$(TAG) .
+
+image-scheduler:
 	docker build -f deployments/Dockerfile.tsn-scheduler -t $(REGISTRY)/dratsn-tsn-scheduler:$(TAG) .
 
 ## push: push images to the registry
@@ -57,6 +66,8 @@ push:
 	docker push $(REGISTRY)/dratsn-controller:$(TAG)
 	docker push $(REGISTRY)/dratsn-mock-cnc:$(TAG)
 	docker push $(REGISTRY)/dratsn-driver:$(TAG)
+
+push-scheduler:
 	docker push $(REGISTRY)/dratsn-tsn-scheduler:$(TAG)
 
 clean:

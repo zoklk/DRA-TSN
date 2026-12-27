@@ -124,7 +124,7 @@ DRA-TSN/
 │   ├── rx_dnat_test.sh         # RX DNAT 확인
 │   └── loop.sh                 # build→push→deploy→scenario→test 루프 드라이버
 │
-├── scheduler/                  # Phase 5 (선택): 두 번째 스케줄러 (별도 Go 모듈)
+├── scheduler/                  # Phase 5 (선택 구성, 논문 실험에 배포하지 않음): 두 번째 스케줄러 (별도 Go 모듈)
 │   ├── cmd/tsn-scheduler/      #   upstream kube-scheduler + 플러그인 등록
 │   └── pkg/tsnslack/plugin.go  #   TSNSlackScore (802.1Qcc max−accumulated)
 │
@@ -288,8 +288,12 @@ TCX 리턴 `TCX_NEXT=-1`(다음 프로그램) / `TCX_PASS=0`(체인 종료=우�
 # 클러스터: K8s v1.34.3, containerd 2.1.3(NRI), Cilium, 커널 6.8.0 — experiments/E0_setup.md
 
 make generate      # bpf2go (tx/rx/veth) 생성
-make build         # 바이너리 빌드
+make build         # 바이너리 빌드 (controller, mock-cnc, kubeletplugin)
+make test          # go test
 make vmlinux       # vmlinux.h 재생성 (BTF)
+
+# (선택) tsn-scheduler — 별도 Go 모듈
+make build-scheduler test-scheduler image-scheduler push-scheduler
 
 # 전체 build-test 루프 (registry/certs/매니페스트/시나리오/스모크)
 cd tests
@@ -315,7 +319,10 @@ NODE=alpha-w1 TSN_IFACE=eno1 ./smoke_phase3_dataplane.sh   # 데이터플레인 
 실험(E0~E6, E5 재실험)은 2026-12에 끝났다. 저장소는 그 시점의 기록이다.
 
 - **구현.** Phase 1~3(CNC 관측·TSNStream, DRA 게시·할당, NRI·eBPF 데이터 경로)을 구현해 실클러스터에 배포했다.
-  Phase 4(경로 이상 감지)는 **구현하지 않음**. Phase 5(tsn-scheduler)는 선택 구성이다(아래).
+  Phase 4(경로 이상 감지)는 **구현하지 않음**.
+- **tsn-scheduler(Phase 5).** 선택 구성이다. 논문 실험(E1~E6)은 기본 스케줄러로 했고 클러스터에 배포하지 않았다.
+  코드(`scheduler/`), 매니페스트(`deployments/tsn-scheduler.yaml`), 스모크(`tests/smoke_phase5_scheduler.sh`)는 남겨 두었고
+  Makefile의 `*-scheduler` 타깃으로 따로 빌드한다.
 - **환경.** alpha-m1(제어) + alpha-w1~w3, Kubernetes v1.34.3, containerd 2.1.3, Cilium, Intel I210 격리망(`eno1`).
   노드별 NIC·라벨·스트림은 [`experiments/E0_setup.md`](experiments/E0_setup.md).
 - **결과.** 각 실험의 `results/paper4`(E2는 `paper4-n10`, `paper4-ext` 포함, E5는 `paper5`)에서
