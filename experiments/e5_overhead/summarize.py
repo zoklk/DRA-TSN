@@ -16,7 +16,7 @@ Writes also the committed aggregates:
                  (measurement C, sum over runs; program TOTAL = sum over passing programs,
                  ns_per_call = ns per frame, plus occupancy_pct)
   cpu_c_runs.csv path,rate,run,ns_per_frame,occupancy_pct   (measurement C, per run, same programs)
-  overhead.csv.gz (per-frame copy; not committed, too large)
+  overhead.csv.gz (per-frame copy of raw/overhead.csv; committed, input of experiments/figures/make_figures.py)
 (paper4 used this script at commit bf9ac19.)
 """
 import csv, gzip, os, shutil, sys
