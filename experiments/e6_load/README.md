@@ -17,8 +17,7 @@
 
 ## 결과 디렉터리
 - `results/paper4`: 가드 밴드 스케줄, 논문 사용.
-- `results/paper4-noguard`: 가드 밴드 없는 2구간 스케줄(fig_tagging/run_taprio.sh 구성)의 이전 실행. 논문 미사용.
-- `results/pilot`, `results/pilot-guard`: 예비 실행, 논문 미사용.
+- 가드 밴드 없는 이전 실행(`paper4-noguard`)과 예비 실행은 태그 `pre-prune-20261227`에 있다.
 
 ## 한정
 - 노드의 소프트웨어 큐잉(taprio 소프트웨어 모드)까지의 결과다. 종단 지연이 아니다.

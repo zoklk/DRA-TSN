@@ -13,6 +13,6 @@
 
 ## 한정
 - 이상 감지 시간은 클러스터 설정(node-monitor-grace-period 40 s)이 정한다. Pod의 NoExecute 허용은 0 s로 했다.
-- 결과 디렉터리: `results/paper4`가 논문 사용(F-E3-1, F-E3-2 수정 뒤, 데몬 재시작 없음). `results/paper4-restart`는 수정 전 실행(복구에 데몬 재시작 우회 포함), `results/pilot*`은 예비 실행으로 논문 미사용.
+- 결과 디렉터리: `results/paper4`가 논문 사용(F-E3-1, F-E3-2 수정 뒤, 데몬 재시작 없음). 수정 전 실행(`paper4-restart`)과 예비 실행은 태그 `pre-prune-20261227`에 있다.
 - 재배치 실패, 태깅 실패, 정지 노드의 맵 항목 증가가 한 건이라도 나오면 실행을 멈춘다.
 - 노드 정지는 kubelet과 containerd만 멈춘다. 네트워크와 전원은 그대로다.
