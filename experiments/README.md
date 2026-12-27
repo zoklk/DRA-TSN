@@ -20,7 +20,7 @@
 - python venv: `python3 -m venv .venv && .venv/bin/pip install matplotlib numpy scipy kubernetes`
 - 공통 설정: `env.sh`(노드 이름·IP 등, 환경변수로 덮어씀), `lib.sh`(클러스터 헬퍼, 스트림 복원),
   `paperstats.py`(C1 상한, C2 실행 수 등 통계), `thesis_colors.py`(모든 그림의 색).
-- 노드 ssh 비밀번호는 `SSH_PASS` 환경변수로만 넘긴다. 파일에 적지 않는다.
+- 노드 ssh 계정과 비밀번호는 `SSH_USER`, `SSH_PASS` 환경변수로 넘긴다(`SSH_USER`를 안 주면 `env.sh`가 `$USER`를 쓴다). 파일에 적지 않는다.
 
 ## 통계 규칙 (`paperstats.py`)
 
@@ -40,7 +40,7 @@ TRIALS=100 RUN=myrun ./run.sh                 # results/myrun/ 에 CSV와 summar
 
 여러 실험을 이어서:
 ```bash
-SSH_PASS=... EXPS="e1 e4" RUN=myrun ./run_all.sh
+SSH_USER=... SSH_PASS=... EXPS="e1 e4" RUN=myrun ./run_all.sh
 ```
 `run_all.sh`는 고른 실험의 `run.sh`와 `plot.py`(E2는 `regress.py`도)를 차례로 부른다.
 EXPS 기본값은 없다. E3은 워커의 kubelet·containerd를 멈추고 E4~E6은 TSN 노드의 NIC 설정을 바꾸므로 실험을 직접 고른다.

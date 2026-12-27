@@ -21,7 +21,7 @@
 - run.sh는 mock-vplc veth의 tsn_tx가 모드에 맞는 빌드인지 확인한다.
 - 측정 빌드 이미지: `./build_meas.sh`(임시 worktree에서 bpf2go `-DTSN_TS_IN` → 빌드 → push). `kubectl set image ds/dratsn -n kube-system driver=<이미지>`로 올리고, 끝나면 `:dev`로 되돌린 뒤 노드의 `/sys/fs/bpf/tsn/tx_ts_in` 고정을 지운다. 요구 Pod는 빌드를 바꿀 때마다 다시 만든다(veth 링크가 Pod 단위로 고정됨).
 - 실행:
-  - `SSH_PASS=... MODE=A RUNS=5 RATES="100 500 1000 2000 5000 10000 20000 50000" RUN=paper5 SKIP_HW=1 ./run.sh`
+  - `SSH_USER=... SSH_PASS=... MODE=A RUNS=5 RATES="100 500 1000 2000 5000 10000 20000 50000" RUN=paper5 SKIP_HW=1 ./run.sh`
   - `MODE=COST RUNS=5 RATES=1000 PATHS="tsn cni"`
   - (배포 빌드로 복구 후) `MODE=B RUNS=5`
   - `MODE=C RUNS=5 RATES="100 500 1000 2000 5000 10000 20000 50000" SKIP_SUMMARY=1`

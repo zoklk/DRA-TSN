@@ -26,7 +26,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 : "${TSN_NODE_IP:=192.168.110.12}" # mgmt IP of TSN_NODE (ssh)
 : "${INJECT_NODE:=alpha-w2}"       # node used to inject RX frames on the isolated net
 : "${INJECT_NODE_IP:=192.168.110.13}"
-: "${SSH_USER:=netai}"
+: "${SSH_USER:=$USER}"           # ssh account on the workers
 # E0 (paper4) topology: all three workers are TSN nodes (capable-nics=eno1);
 # streams exist only on alpha-w1 (TSN_NODE) and alpha-w2 (TSN_NODE2).
 # alpha-w3 (TSN_NODE3) is a TSN node with no stream. *_HOSTIP = eno1 on the isolated net.

@@ -13,7 +13,7 @@
 - IT: 같은 노드의 요구 없는 Pod에서 iperf3 UDP(1400 B)로 alpha-w2(192.168.1.2)에 보낸다. 부하는 0, 50, 90%이고, 기준은 시작 때 taprio 없이 실측한 링크 용량이다.
 - 판정: eno1 송신 탭 시각의 주기 위상. 위상 < 2.5 ms이면 할당 구간 안. 위상이 [2.45, 2.5 ms)이면 가드 밴드 안 방출로 따로 센다(`taprio_load.csv`의 `in_guard`).
 - 결론은 이탈 건수와 이탈률의 95% 상한으로 낸다. C2(실행별 p50의 CV)는 계산해 적기만 하고 실행 수를 늘리지 않는다.
-- 실행: `SSH_PASS=... RUNS=5 RUN=paper4 ./run.sh`, 한 부하만 추가: `LOADS=90 FIRST_RUN=6 RUNS=5 CAPACITY_MBPS=<값> RUN=paper4 ./run.sh`
+- 실행: `SSH_USER=... SSH_PASS=... RUNS=5 RUN=paper4 ./run.sh`, 한 부하만 추가: `SSH_USER=... SSH_PASS=... LOADS=90 FIRST_RUN=6 RUNS=5 CAPACITY_MBPS=<값> RUN=paper4 ./run.sh`
 
 ## 결과 디렉터리
 - `results/paper4`: 가드 밴드 스케줄, 논문 사용.

@@ -23,7 +23,7 @@ PHASE="e5_overhead"
 : "${RUNS:=5}"; : "${RATES:=100 1000 10000}"; : "${COUNT:=10000}"; : "${FIRST_RUN:=1}"
 : "${HW_COUNT:=2000}"; : "${HW_RATE:=100}"
 OUT="results/$RUN"; mkdir -p "$OUT/raw"
-NODE_IP="$TSN_NODE_IP"; export NODE_IP NS COUNT SSH_PASS FIRST_RUN
+NODE_IP="$TSN_NODE_IP"; export NODE_IP NS COUNT SSH_USER SSH_PASS FIRST_RUN
 [ -n "$SSH_PASS" ] || die "SSH_PASS not set"
 require tshark || { summary; exit 1; }
 

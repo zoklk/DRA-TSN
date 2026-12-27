@@ -2,7 +2,7 @@
 """E3 trial driver: stop the node holding both arms' pods, time the move, recover.
 
 Usage: failover.py <out_dir> <trials>
-Env:   SSH_PASS (sudo/ssh password, never written), NS, TSN node names/IPs (env.sh)
+Env:   SSH_USER, SSH_PASS (ssh account and sudo/ssh password, never written), NS, TSN node names/IPs (env.sh)
 
 Arms (one Deployment each, replicas 1, both pods start on the same node X):
   dratsn: pod + ResourceClaimTemplate (CEL domainId=='cell-A' && direction=='TX')
@@ -67,7 +67,7 @@ v1 = client.CoreV1Api(); apps = client.AppsV1Api(); co = client.CustomObjectsApi
 def ssh(node, cmd, sudo=False, timeout=60):
     base = ["sshpass", "-e", "ssh", "-o", "StrictHostKeyChecking=accept-new",
             "-o", "ControlMaster=auto", "-o", f"ControlPath={SSH_CTL}", "-o", "ControlPersist=15m",
-            f"{E.get('SSH_USER', 'netai')}@{IP[node]}"]
+            f"{E['SSH_USER']}@{IP[node]}"]
     if sudo:
         full = base + [f"sudo -S -p '' bash -c {sh_quote(cmd)}"]
         inp = E["SSH_PASS"] + "\n"

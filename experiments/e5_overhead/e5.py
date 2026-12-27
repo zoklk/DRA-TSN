@@ -2,7 +2,7 @@
 """E5 measurement driver (run from alpha-m1 by run.sh).
 
 Usage: e5.py <out_dir> <runs> <rates> [paths]   e.g. e5.py results/paper5 5 "100 1000" "tsn cni noprog"
-Env:   SSH_PASS, SSH_USER (default netai), NODE_IP (TSN node mgmt IP), NS, COUNT (frames per measurement),
+Env:   SSH_PASS, SSH_USER, NODE_IP (TSN node mgmt IP), NS, COUNT (frames per measurement),
        FIRST_RUN (default 1), TAI_OFF_NS (CLOCK_TAI - CLOCK_REALTIME on the node),
        MODE  A    = time (measurement build, bpf_stats off): per-frame t0, t_in, t1, t2, t_nic
              B    = CPU  (bpf_stats on): run_cnt/run_time_ns deltas, mpstat, sender times
@@ -44,7 +44,7 @@ MODE = E.get("MODE", "A")
 TAG = E.get("TAG", MODE)
 STATS = MODE in ("B", "COST", "C")
 NODE_IP = E.get("NODE_IP", "192.168.110.12")
-SSH_USER = E.get("SSH_USER", "netai")
+SSH_USER = E["SSH_USER"]
 NS = E.get("NS", "dratsn-test")
 COUNT = int(E.get("COUNT", "10000"))
 TAI_OFF = int(E.get("TAI_OFF_NS", "0"))

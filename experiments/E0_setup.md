@@ -13,7 +13,7 @@
 | DRA-TSN 이미지 | `dratsn-driver:dev`, `dratsn-controller:dev`, mock-cnc (192.168.110.11:30500) |
 | tsn-scheduler | 배포되어 있지 않음 (기본 스케줄러만 사용) |
 | kubectl 컨텍스트 | `kubernetes-admin@alpha.nexus.local` (alpha-m1에서 실행) |
-| 관리망 / SSH | 워커 192.168.110.12~14(eno2, I350), 사용자 netai, 비밀번호 인증. 비밀번호는 `SSH_PASS` 환경변수로만 넘긴다 |
+| 관리망 / SSH | 워커 192.168.110.12~14(eno2, I350), 접속 계정과 비밀번호는 `SSH_USER`, `SSH_PASS` 환경변수로 넘긴다 |
 | 격리망 | eno1(I210) 192.168.1.1~3, 액추에이터 arm-1 192.168.1.11, arm-2 192.168.1.12. 주소는 각 노드 netplan에 있다 |
 | Cilium XDP 가속 | 끔(`cilium-config`의 `bpf-lb-acceleration: disabled`). eno1의 XDP 훅을 DRA-TSN의 `tsn_rx`가 쓰기 위한 전제 |
 | alpha-w1 커널 인자 | `isolcpus=2,3,4 nohz_full=2,3 rcu_nocbs=2,3,4 irqaffinity=0,1 intel_idle.max_cstate=1 processor.max_cstate=1` (`/etc/default/grub`의 `GRUB_CMDLINE_LINUX`). alpha-w2, alpha-w3에는 없다. 실험 결과에 미친 영향은 따로 재지 않았다 |

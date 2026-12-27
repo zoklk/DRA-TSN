@@ -6,7 +6,7 @@
 - alpha-w1. `run_once.sh`를 한 실행으로 하고, 흐름마다 10,000프레임을 보낸다. 5회 실행한다.
 - TX: 요구 Pod가 :4840(OT)과 :9999(IT)를 번갈아 보내고, eno1 송신을 캡처한다. 요구 없는 Pod도 같은 송신으로 비교한다.
 - RX: 주입 노드(alpha-w2)에서 VLAN 100 프레임을 보낸다. 송신자는 등록된 OT와 모르는 IT를 번갈아 쓴다. 캡처 지점은 eno1, XDP, Pod.
-- 실행: `SSH_PASS=... RUNS=5 FRAMES=10000 RUN=paper4 ./run.sh`
+- 실행: `SSH_USER=... SSH_PASS=... RUNS=5 FRAMES=10000 RUN=paper4 ./run.sh`
 
 ## 한정
 - TX 송신 간격은 셸 루프(약 10 ms)다. 처리량 시험이 아니다.
