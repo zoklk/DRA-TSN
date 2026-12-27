@@ -1,6 +1,6 @@
 // TSN Controller: a cluster-singleton (leader-elected) Deployment that observes
 // the CNC (read-only) and joins streams with node NIC inventory (TSNNic) to emit
-// TSNStream CRs. See context/phases/controller.md.
+// TSNStream CRs.
 package main
 
 import (

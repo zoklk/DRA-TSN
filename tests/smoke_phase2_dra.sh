@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Phase 2 smoke: DRA Plugin (NIC discovery, ResourceSlice, TSN-aware placement).
-# Spec: context/phases/dra.md §7.
 set -u
 cd "$(dirname "$0")"; . ./lib.sh
 PHASE="phase2-dra"

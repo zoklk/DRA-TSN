@@ -18,7 +18,7 @@
 | `env.sh` | 공유 설정(코어 배치/iface/측정). 각 스크립트가 source. 환경변수로 override | (직접 실행 안 함) |
 | `nic-irq-pin.sh` | TSN NIC IRQ를 전용 격리 코어로 steer (재부팅 후 매번) | `sudo TSN_IFACE=eno1 NIC_CPU=4 ./nic-irq-pin.sh` |
 | `vplc-deploy.sh` | 측정용 vPLC pod 배포 (Guaranteed QoS = 격리 코어 점유) | `./vplc-deploy.sh apply\|delete\|status` |
-| `probe-loop.py` | **pod**: round-trip 송신(t0)+수신(t4) 동시 → send.csv/recv.csv (C busy-poll 대안: `examples/mock-vplc` — wakeup 지터 제거) | `kubectl exec -i mock-vplc -- python3 - < probe-loop.py` |
+| `mock_vplc` | **pod**: busy-poll round-trip 송신(t0)+수신(t4) → send.csv/recv.csv. 소스는 `experiments/e5_overhead/mock-vplc` | `measure-roundtrip.sh`가 pod 안의 `/tmp/mock_vplc`를 실행 |
 | `echo-ext.py` | **외부노드**: raw 캡처 → w1 RX 엔드포인트로 echo 반사 (시각 안 잼) | `sudo NODE_MAC=<w1 mac> python3 echo-ext.py` |
 | `measure-roundtrip.sh` | **한 방 측정** — pod서 mock_vplc N발 → send/recv.csv + w1 eBPF 맵(debug node) → 4 CSV + stats 한 디렉토리에 | `OUT=results/x COUNT=10000 ./measure-roundtrip.sh` (m1서) |
 | `measure-collect.sh` | eBPF `tx_ts`/`rx_ts` 맵 `bpftool` 덤프 → CSV (위 래퍼가 내부적으로 하는 일을 w1서 직접 할 때) | `sudo ./measure-collect.sh` (vPLC 노드) |
@@ -62,8 +62,8 @@ sudo systemctl enable --now irqbalance
 sudo IFACE=eno1 NODE_MAC=<w1-eno1-mac> COUNT=10000 python3 echo-ext.py
 
 # 2. pod서 송수신 루프 (m1서 주입)
-kubectl -n dratsn-test exec -i mock-vplc -- env DST_IP=192.168.1.11 RX_PORT=4840 \
-  COUNT=10000 RATE=500 MEASURE_DIR=/tmp python3 - < probe-loop.py
+kubectl -n dratsn-test exec mock-vplc -- env ARMS="192.168.1.11,4840,4840,arm1" \
+  COUNT=10000 RATE=500 MEASURE_DIR=/tmp /tmp/mock_vplc
 
 # 3. 수집 — w1서 tx_ts/rx_ts 덤프, pod서 send/recv.csv 회수 → MEASURE_DIR
 # 4. 통계

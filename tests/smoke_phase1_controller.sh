@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Phase 1 smoke: TSN Controller + CRDs.
-# Spec: context/phases/controller.md §7.
 # Verifies: CRDs registered, controller available, mock CNC up, and the join
 # pipeline produced at least one TSNStream CR with the expected fields.
 set -u

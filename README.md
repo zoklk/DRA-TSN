@@ -14,7 +14,7 @@ TSN 경로는 CNC가 특정 스위치 포트와 특정 노드 NIC을 잇도록 �
 - **경로 인식** — CNC가 배포한 스트림을 DRA의 ResourceSlice 장치로 게시한다
   (1 스트림 = 1 장치). 스케줄러 교체 없이, 표준 Filter가 경로 보유 노드로 배치를
   한정한다. 틀리게 놓느니 Pending으로 둔다.
-- **경로 집행** — 배치된 Pod의 트래픽 중 **사전에 선언된 스트림과 일치하는 흐름만**
+- **경로 준수** — 배치된 Pod의 트래픽 중 **사전에 선언된 스트림과 일치하는 흐름만**
   eBPF가 VLAN/PCP 태깅하여 보호 경로로 내보낸다(TX). 수신은 노드 endpoint를 Pod로
   DNAT·redirect하여 kube-proxy와 conntrack을 우회한다(RX). 나머지 트래픽은 기존 CNI가
   그대로 처리한다.
@@ -82,12 +82,13 @@ DRA-TSN/
 │   │   ├── discovery.go        #   Discover/ParseCapableNics → TSNNic spec
 │   │   └── reconciler.go       #   NodeReconciler: capable-nics 라벨 watch → TSNNic GC/게시 + NIC (de)attach (라벨 변화를 따라감)
 │   ├── resourceslice/publisher.go # Phase 2: TSNStream → ResourceSlice device 변환
-│   ├── dra/driver.go           # Phase 2: NodePrepare/Unprepare → checkpoint 기록
+│   ├── dra/driver.go           # Phase 2: NodePrepare/Unprepare → checkpoint 기록, unprepare 때 데이터 경로 해제
 │   ├── checkpoint/store.go     # Phase 2/3: BoltDB pod→stream 체크포인트 (claim 인덱스 포함)
 │   ├── nri/                    # Phase 3: NRI hooks
 │   │   ├── hooks.go            #   RunPodSandbox(map insert+veth XDP)/CreateContainer(AddEnv)/
-│   │   │                       #   StopPod/RemovePod(cleanup)/Synchronize(재시작 복구)
+│   │   │                       #   StopPod/RemovePod(cleanup)/Synchronize(재시작 복구), 끊기면 재연결
 │   │   │                       #   bind 시점만 프로그래밍, 실행 중 Pod는 안 고침 (할당 고정과 맞춤)
+│   │   ├── sweep.go            #   멈춘 sandbox의 데이터 경로 해제 + 주인 없는 맵 항목·링크 정리
 │   │   └── netns.go            #   pod netns 진입 → pod IP/MAC + host-veth ifindex 추출
 │   └── ebpf/                   # Phase 3: eBPF 로더
 │       ├── gen.go              #   //go:generate bpf2go (tx/rx/veth)
@@ -110,31 +111,42 @@ DRA-TSN/
 │   ├── mock-cnc.yaml           # mock CNC Deployment + Service
 │   ├── registry.yaml           # 루프용 in-cluster registry:2 (NodePort 30500)
 │   ├── registry-certs.yaml     # 각 노드 containerd certs.d insecure 드롭인 DaemonSet
-│   ├── examples/vplc-tx.yaml   # 예시 ResourceClaimTemplate + vPLC Pod
-│   └── Dockerfile.{controller,mock-cnc,kubeletplugin}
+│   ├── tsn-scheduler.yaml      # (선택) 두 번째 스케줄러 — 논문 실험에는 배포하지 않음
+│   ├── examples/               # 예시 ResourceClaimTemplate + vPLC Pod (vplc-tx, vplc-tx-scheduled,
+│   │                           #   vplc-baseline, mock-vplc)
+│   └── Dockerfile.{controller,mock-cnc,kubeletplugin,tsn-scheduler}
 │
 ├── tests/
 │   ├── lib.sh                  # 공통 헬퍼 (PASS/FAIL/SKIP, wait_for, 술어)
 │   ├── run_all.sh              # 전 phase 실행
-│   ├── smoke_phase{1,2,3,4}_*.sh # phase별 스모크
+│   ├── smoke_phase{1,2,3,5}_*.sh # phase별 스모크
+│   ├── dataplane_e2e.sh        # TX/RX 데이터 경로 종단 확인
+│   ├── rx_dnat_test.sh         # RX DNAT 확인
 │   └── loop.sh                 # build→push→deploy→scenario→test 루프 드라이버
 │
-├── scheduler/                  # Phase 5: 두 번째 스케줄러 (별도 Go 모듈)
+├── scheduler/                  # Phase 5 (선택): 두 번째 스케줄러 (별도 Go 모듈)
 │   ├── cmd/tsn-scheduler/      #   upstream kube-scheduler + 플러그인 등록
 │   └── pkg/tsnslack/plugin.go  #   TSNSlackScore (802.1Qcc max−accumulated)
 │
-├── experiments/                # 평가 아티팩트 — figure당 run.sh → results/ → plot.py
-│   ├── fig_placement/          #   배치 정확성 (실클러스터)
-│   ├── fig_tagging/            #   태깅·선택 우회 ablation (실클러스터, XDP NIC 필요)
-│   ├── fig_scale/              #   희소 자원 비율에서의 배치 정확성 (KWOK, docker만)
-│   ├── fig_mixed/              #   경로 소실 후 재배치 정확성 (kind 2클러스터, 주 실험)
-│   └── kind/                   #   제어평면 전용 재현 경로 (TSN NIC 불요)
+├── experiments/                # 논문 평가 실험 — 실험당 run.sh → results/ → plot.py
+│   ├── E0_setup.md             #   클러스터 재구성 결과 (노드, NIC, 스트림)
+│   ├── e1_placement/           #   E1 배치 정확성과 배치 시간
+│   ├── e2_scale/               #   E2 노드 수에 따른 배치 시간 (KWOK)
+│   ├── e3_failover/            #   E3 노드 정지 뒤 재배치
+│   ├── e4_tagging/             #   E4 흐름별 TX 태깅과 RX 전달
+│   ├── e5_overhead/            #   E5 eBPF 데이터 경로의 시간·CPU 비용
+│   ├── e6_load/                #   E6 IT 부하에서 taprio 게이트 구간 준수
+│   ├── figures/                #   논문 그림과 요약 표 (make_figures.py)
+│   ├── kind/, fig_regime/, fig_mixed/ # 이전 kind 실험 — 기록으로만 보존
+│   └── env.sh, lib.sh, run_all.sh, paperstats.py, thesis_colors.py
 │
+├── examples/mock-actuator/     # 액추에이터 쪽 XDP reflect (왕복 지연 측정용)
+├── paper/                      # 논문 계획(plan.md), 실험 지시(experiments.md), 수행 기록(procedures.md)
 ├── scripts/                    # 노드 준비 + 왕복 지연 측정 파이프라인
-├── docs/                       # 운영 런북 (vPLC 노드 / actuator 노드 / 지연 측정 / e2e)
-├── isaac-sim/                  # 디지털 섀도 — 측정된 배치를 장면으로 재생 (replay/live)
+├── docs/                       # 설계 결정(decisions.md) + 운영 런북 (vPLC 노드 / actuator 노드 / 지연 측정 / e2e)
+├── isaac-sim/                  # 디지털 섀도 — 측정된 배치를 장면으로 재생 (기록으로만 보존)
 │
-├── Makefile                    # build/generate(bpf2go)/vmlinux/image/push
+├── Makefile                    # build/generate(bpf2go)/vmlinux/image/push (+ *-scheduler)
 └── go.mod                      # module tsn.dra.net/dratsn
 ```
 
@@ -243,9 +255,10 @@ padding 제로화(HASH raw 바이트 비교).
 | map | type | key | value |
 |---|---|---|---|
 | `tx_flows` | HASH | `{src_ip(pod), dst_ip, dst_port, proto, _pad}` (4-tuple, src_port 제외) | `{snat_src_ip, nic_ifindex, vlan_id, pcp, flags, dst_mac[6], src_mac[6]}` |
-| `rx_flows` | HASH | `{orig_dst_ip(노드), dst_port, _pad}` | `{pod_ip, pod_port, pod_mac[6], veth_ifindex}` |
+| `rx_flows` | HASH | `{src_ip(talker), orig_dst_ip(노드), dst_port, proto, _pad}` (tx_flows 키와 같은 모양) | `{pod_ip, veth_ifindex, pod_port, expected_vid, pod_mac[6], talker_mac[6]}` |
 | `xdp_devmap` | DEVMAP | `veth_ifindex` | 동일 veth ifindex (redirect 메커니즘) |
-| `stream_stats` (P4) | PERCPU_HASH | streamId/flow | `{packets, bytes, last_seen_ns}` |
+| `tx_ts` | ARRAY | probe seq | `{t1, t2}` (지연 측정, TAI ns) |
+| `rx_ts` | ARRAY | probe seq | `{t3}` (지연 측정, TAI ns) |
 
 상수: `TX_FLAG_SNAT=0x1`(value.flags bit0), `TSN_TX_MARK=0xDA75`(egress 가드 표식),
 TCX 리턴 `TCX_NEXT=-1`(다음 프로그램) / `TCX_PASS=0`(체인 종료=우회).
@@ -272,7 +285,7 @@ TCX 리턴 `TCX_NEXT=-1`(다음 프로그램) / `TCX_PASS=0`(체인 종료=우�
 
 ```bash
 # 의존: go(GOTOOLCHAIN=auto로 1.25 자동), clang, bpf2go, docker, kubectl
-# 클러스터: K8s 1.34.3, Cilium 1.19.2(XDP accel Disabled), containerd 1.7+(NRI), 커널 6.8
+# 클러스터: K8s v1.34.3, containerd 2.1.3(NRI), Cilium, 커널 6.8.0 — experiments/E0_setup.md
 
 make generate      # bpf2go (tx/rx/veth) 생성
 make build         # 바이너리 빌드
@@ -286,49 +299,40 @@ cd tests
 
 # 스모크 단독
 PHASES="1 2" ./run_all.sh
-NODE=alpha-w1 TSN_IFACE=eno6 ./smoke_phase3_dataplane.sh   # 데이터플레인 (host bpftool)
+NODE=alpha-w1 TSN_IFACE=eno1 ./smoke_phase3_dataplane.sh   # 데이터플레인 (host bpftool)
 ```
 
 환경 변수 (override): `REG`, `TAG`, `TSN_NODE`, `TSN_IFACE`, `RX_ENDPOINT_IP`, `NS` — [`tests/loop.sh`](tests/loop.sh), [`tests/lib.sh`](tests/lib.sh).
 
-검증 환경 기본값: TSN 노드 `alpha-w1`, NIC `eno6`(192.168.10.12), registry `192.168.110.11:30500`.
+논문 실험 환경([`experiments/E0_setup.md`](experiments/E0_setup.md)): TSN 노드 `alpha-w1`, `alpha-w2`(스트림 있음),
+`alpha-w3`(TSN NIC만, 스트림 없음), NIC `eno1`(Intel I210, 격리망 192.168.1.1~3), registry `192.168.110.11:30500`.
+스크립트 기본값 일부는 이와 다르다 — 실행 전에 환경 변수로 덮어쓴다.
 
 ---
 
 ## 상태
 
-Phase 1~3 구현·배포·검증 완료. Phase 4(health/가시성)는 스켈레톤 명세만.
+실험(E0~E6, E5 재실험)은 2026-12에 끝났다. 저장소는 그 시점의 기록이다.
 
-tsn-scheduler 구현·kind 검증 완료(2026-08-11, ADR-0038): second scheduler
-(`scheduler/` 별도 Go 모듈) + `TSNSlackScore` 플러그인. slack = 802.1Qcc
-max−accumulated latency(ns, TSNStream spec 신규 필드 — CNC→controller 관통,
-ResourceSlice 미발행). 사전식 = PodTopologySpread(100) / slack(1) 가중치 격리.
-검증 = `tests/smoke_phase5_scheduler.sh` (slack 착지·spread 지배·기본 스케줄러
-무영향, kind 3-TSN-노드 4/4 PASS).
+- **구현.** Phase 1~3(CNC 관측·TSNStream, DRA 게시·할당, NRI·eBPF 데이터 경로)을 구현해 실클러스터에 배포했다.
+  Phase 4(경로 이상 감지)는 **구현하지 않음**. Phase 5(tsn-scheduler)는 선택 구성이다(아래).
+- **환경.** alpha-m1(제어) + alpha-w1~w3, Kubernetes v1.34.3, containerd 2.1.3, Cilium, Intel I210 격리망(`eno1`).
+  노드별 NIC·라벨·스트림은 [`experiments/E0_setup.md`](experiments/E0_setup.md).
+- **결과.** 각 실험의 `results/paper4`(E2는 `paper4-n10`, `paper4-ext` 포함, E5는 `paper5`)에서
+  [`experiments/figures/make_figures.py`](experiments/figures/make_figures.py)가 계산한 요약
+  ([`summary_table.md`](experiments/figures/summary_table.md)):
 
-시나리오 A failover 실험 수집 완료(2026-08-12, ADR-0037): `experiments/fig_regime/`
-RUN=paper 31 PASS / 0 FAIL (10 trial × 3군). dratsn 20/20 TSN 재착지·축출 정확히
-2.0/trial·복구 med 50.1 s / vanilla 0/20 (전건 일반 노드 blind 착지, 선점 미사용) /
-spare 20/20 예비 착지·53.7 s, 단 사전 TSN 활용률 60.3% vs dratsn 90.0%. 감지
-단계(kube 기본 grace ~44–52 s)가 전 군 지배 — post-detection 복구는 선점 유무와
-무관하게 ~4 s 동급이라 군 간 복구 시간 우열 주장은 하지 않음(ADR-0037 §결과).
-f15/f16 렌더 완료.
+  | | 경로 인식 | 경로 준수 |
+  |---|---|---|
+  | 충족 | 스트림 노드 배치 DRA-TSN 100/100, baseline 67/100 (E1) | 흐름 8개, 400,000프레임, 위반 0 (E4) |
+  | 비용 | 배치 시간 평균 차이 69.1 ms (E1); 노드당 기울기 DRA-TSN 0.0538–0.0672, baseline 0.0030–0.0037 ms/노드 (E2) | 태깅 시간 p50 차이(DRA-TSN − CNI) −1.47 ~ −1.10 µs; 프레임당 eBPF 실행 시간 DRA-TSN 350–579 ns, CNI 1,683–2,818 ns (E5) |
+  | 유지 | 스트림 노드 재배치 DRA-TSN 100/100, baseline(label) 50/100 (E3) | 부하별 구간 밖 프레임 0% 0/50,000, 50% 0/50,000, 90% 0/100,000 (E6) |
 
-데이터플레인 host-ns 격리 재설계 적용·검증(alpha-w1):
-- TX를 물리 NIC egress(TCX)→**host-side veth ingress(TCX) + L2 rebuild + NIC redirect**로 이동,
-  cilium VLAN 필터 drop은 **NIC egress 가드(skb mark)**로 우회, RX에 **VLAN strip** 추가.
-- **라이브 검증**: 스케줄링(w1 배치), 맵 프로그래밍, TX(trace HIT/redir + tx_packets egress + cilium drop 소멸),
-  RX(`BPF_PROG_TEST_RUN`: XDP_REDIRECT + vlan strip + DNAT). verifier 로드 OK.
-- 배포를 **전 노드 DaemonSet**으로 전환(nodeSelector 제거). TSN 노드는 `capable-nics` 라벨로 선언.
-
-동적 reconcile 적용·검증(alpha-w1, ADR-0020):
-- **TSNNic 라벨 reconcile**(ADR-0020): `capable-nics` 라벨을 Node watch로 level-triggered 처리.
-  라벨 제거→TSNNic GC + NIC detach, 재추가→재생성 + attach 라이브 확인. (이전 stale-GC 한계 해소.)
-- **데이터플레인 = bind 시점만**(ADR-0023): bpf map·checkpoint는 pod 기동(NRI RunPodSandbox) 시만
-  작성, 재시작 시 checkpoint로 복구(Synchronize). 실행 중 pod는 TSNStream 변경에 **hot-patch 안 함**
-  — data-plane frozen ⟺ allocation frozen. 변경 반영은 pod 재생성(= workload controller). 결정성
-  TSN·DRA frozen-allocation 철학과 정합. (live-update/ADR-0021은 구현했다가 폐기.)
-
-미검증(환경 제약): on-wire 물리 전달 + RX 라이브 수신은 실제 TSN 스위치(VLAN 미구성)·외부 sender 필요.
-알려진 한계: 맵 struct 변경 시 노드별 pin 수동 제거(`loop.sh clearpins`). 라벨 제거 시 해당 NIC을
-쓰는 실행 중 RX pod는 detach로 끊김(노드 비-TSN 선언 = drain 전제, ADR-0020).
+- **2026-12-14 수정 두 건** (E3에서 발견, [`paper/procedures.md`](paper/procedures.md) E3절):
+  - NRI 재연결(3b3a828): containerd와의 NRI 연결이 끊기면 횟수 제한 없이 1 s~30 s 지수 백오프로 다시 연결하고,
+    재등록 때 Synchronize로 상태를 다시 맞춘다. 이전에는 재연결을 포기해 데몬 재시작이 필요했다.
+  - unprepare 때 데이터 경로 정리(59d8833, ab271b9): claim unprepare 때 체크포인트 기록을 지우기 전에 그 Pod의
+    맵 항목과 링크를 지운다. 시작·재연결 때 멈춘 sandbox와 주인 없는 맵 항목도 정리한다. 이전에는 노드가 멈춘
+    동안 삭제된 Pod의 `tx_flows` 항목이 남았다.
+- **알려진 한계.** 맵 struct를 바꾸면 노드별 pin을 손으로 지워야 한다(`loop.sh clearpins`). 라벨을 지우면 그 NIC을
+  쓰는 실행 중 RX Pod는 끊긴다(노드를 비-TSN으로 바꾸는 것은 drain을 전제로 한다).

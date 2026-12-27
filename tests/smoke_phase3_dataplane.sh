@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Phase 3 smoke: NRI + eBPF data plane.
-# Spec: context/phases/nri.md §8, context/phases/ebpf.md §7.
 #
 # Two run modes:
 #  - ON a worker node (host has bpftool): checks pinned maps + attach directly.

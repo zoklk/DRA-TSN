@@ -40,7 +40,7 @@ OUT=scripts/results/busy-poll/arm1 COUNT=10000 ./scripts/measure-roundtrip.sh
 ```
 pod서 `mock_vplc` N발 → send/recv.csv + w1 eBPF tx_ts/rx_ts(`kubectl debug node`) → `stats.txt` 한 디렉토리에. (Claude: `/measure-roundtrip arm1 10000` — 실행+baseline 비교+README까지.)
 
-> 수동: ① pod `mock_vplc`(또는 구 `probe-loop.py`) ② w1 `measure-collect.sh`(root) ③ `MEASURE_DIR=<dir> measure-stats.sh`.
+> 수동: ① pod `mock_vplc` ② w1 `measure-collect.sh`(root) ③ `MEASURE_DIR=<dir> measure-stats.sh`.
 > arm-2: `ARMS="192.168.1.12,4840,4841,arm2"`.
 
 ---

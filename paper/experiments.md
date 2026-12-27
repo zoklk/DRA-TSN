@@ -1,5 +1,7 @@
 # DRA-TSN 논문 보완 실험 지시서
 
+> 2026-12-09 계획과 지시서의 기록이다. 이후 달라진 점은 `procedures.md`에 있다.
+
 실제 클러스터에서 작업하는 Claude Code에게 주는 지시서이다. 저장소의 `paper/experiments.md`이며, 전체 구도는 `paper/plan.md`에 있다. `CLAUDE.md`가 두 문서를 가리킨다.
 
 ## 0. 배경 (읽고 시작할 것)

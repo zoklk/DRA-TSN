@@ -1,6 +1,6 @@
 # DRATSN 스모크 테스트
 
-각 페이즈의 인수 기준(`context/phases/*.md` §검증)에 대응하는 페이즈별 셸
+각 페이즈의 인수 기준(명세 문서는 저장소에 없음)에 대응하는 페이즈별 셸
 스모크 테스트. **테스트 우선(test-first)**: 페이즈가 구현되기 전까지 해당
 검사는 `[FAIL]`이 아니라 `[SKIP]`(CRD/DaemonSet/맵/파드 누락)을 보고한다.
 `[FAIL]`은 배포는 됐지만 동작이 잘못됐다는 뜻이다.
@@ -28,8 +28,8 @@ ResourceSlice(pool=노드명)로 광고하고, 없는 노드는 빈 ResourceSlic
 > ResourceSlice에만 광고되어 vplc는 거기에만 배치된다(다른 노드 강제 시 Pending).
 > `loop.sh deploy`가 `TSN_NODE`(기본 alpha-w1) 하나만 라벨링한다.
 
-> 라벨을 제거해도 실행 중 파드는 시작 시 읽은 NIC 목록을 유지하고 stale `TSNNic` CR도
-> 자동 GC되지 않는다(현 한계) — 파드 재시작 + `kubectl delete tsnnic <name>` 수동 정리.
+> 드라이버는 라벨을 Node watch로 따라간다. 라벨을 지우면 `TSNNic` CR이 GC되고 NIC 프로그램이
+> 떨어지며, 그 NIC을 쓰던 실행 중 RX 파드는 끊긴다(노드를 비-TSN으로 바꾸는 것은 drain 전제).
 
 ## 데이터 플레인 E2E (`dataplane_e2e.sh`)
 
@@ -59,7 +59,7 @@ sudo NS=dratsn-test TSN_IFACE=eno1 RX_ENDPOINT_IP=192.168.1.1 ./dataplane_e2e.sh
 - `smoke_phase1_controller.sh` — CRD, 컨트롤러, 목 CNC, 스트림→`TSNStream` CR
 - `smoke_phase2_dra.sh` — DaemonSet, `TSNNic`, DeviceClass, ResourceSlice, 배치(placement)
 - `smoke_phase3_dataplane.sh` — bpf 맵/어태치(NIC RX XDP + host-veth TX TCX `$PIN/tcx`), `TSN_STREAMS` env, tx_flows VLAN 태깅
-- `smoke_phase4_health.sh` — `stream_stats`, health 속성 (스켈레톤)
+- `smoke_phase5_scheduler.sh` — (선택) tsn-scheduler. 배포돼 있지 않으면 skip
 - `dataplane_e2e.sh` — 실제 패킷 변환 E2E (TX 라이브 / RX prog_test_run / 크로스노드)
 
 `loop.sh` 보조 타깃: `clearpins`(맵 struct 변경 후 노드별 pin 제거), `e2e`(TX+RX claim 파드 배치).
