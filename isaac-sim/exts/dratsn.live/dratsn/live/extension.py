@@ -1,4 +1,4 @@
-"""dratsn.live — Kit extension: live cluster overlay (ADR-0031 live mode).
+"""dratsn.live — Kit extension: live cluster overlay.
 
 Polls the fig_regime live_serve.py endpoint in a background thread and
 rewrites the v11 scene's /World/ClusterOverlay prim attributes in the
@@ -80,7 +80,7 @@ class DratsnLiveExtension(omni.ext.IExt):
         # a replaced stage (reopen, hand-open) starts with an empty session
         # layer: drop the diff caches so everything repaints, and stop the
         # timeline — live mode owns the overlay, the baked replay must not
-        # run underneath it (ADR-0033: replay and live are separate paths)
+        # run underneath it
         sid = ctx.get_stage_id()
         if sid != getattr(self, "_stage_id", None):
             self._stage_id = sid

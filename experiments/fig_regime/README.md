@@ -1,16 +1,16 @@
-> 기록으로 보존한다. 2026-12 이후 유지하지 않는다.
-> 결과 데이터는 저장소에 없다(복원 때 코드만 가져왔다).
-> 필요한 환경: kind 클러스터 2개, Isaac Sim이 도는 GPU 노드.
+> Digital Shadow(졸업논문 5.5절)의 코드로 남긴다. 2026-12 이후 유지하지 않는다.
+> 결과 데이터는 저장소에 없다(코드만 남겼다).
+> 필요한 환경: kind 클러스터(`../kind`), Isaac Sim이 도는 GPU 노드.
 
-# fig_regime — 빠듯한 체제 failover: 활용률×가용성 3-비교군 (f15, f16)
+# fig_regime — 빠듯한 체제 failover (시나리오 A)
 
-> **대체됨 — `fig_mixed/`가 이 실험을 잇는다 (ADR-0039, 2026-08-30).**
-> 기록으로 보존한다: `results/paper`·`results/paper2`(저장소에 없음)가 논문에 인용되고
-> 아래 절차로 재현된다. 새 수집은 `fig_mixed/`에서 한다.
+> 후속 시나리오는 [`../fig_mixed`](../fig_mixed/README.md)다. 이 디렉터리는 단일 클러스터
+> 라이브 데모(`live_serve.py --arm`)와, Isaac 씬의 오버레이 레이어를 굽는 feed
+> (`build_feed.py`)의 원천으로 쓴다.
 
 ## 목적
 
-시나리오 A "예비 없는 밤의 failover"(ADR-0035)의 본 실험. TSN 노드가 request 기준
+시나리오 A "예비 없는 밤의 failover". TSN 노드가 request 기준
 ~90% 찬 클러스터에서 TSN 노드 1대를 죽이고(docker stop), 세 전략이 활용률×가용성
 평면의 어느 코너에 앉는지 잰다:
 
@@ -21,25 +21,25 @@
 | `dratsn` | O | tsn-scheduler | 없음 | DRA Filter가 선점을 생존 TSN 노드로 유도, it-ai만 최소 축출 |
 
 vanilla에도 PriorityClass는 준다 — 변수는 스케줄러의 TSN 인지 하나뿐이다.
-이 드라이버가 검증하는 유일 미검증 경로(ADR-0035 §결과): **claim 보유 pod가
+이 드라이버가 확인하는 경로: **claim 보유 pod가
 선점자일 때 PostFilter 선점 시뮬레이션의 dynamicresources Filter 통과.**
 
 ## 전제
 
-- kind 6워커 형상(cp1 + TSN3 + 일반3, ADR-0037): `../kind/create-cluster.sh` →
+- kind 6워커 형상(cp1 + TSN3 + 일반3): `../kind/create-cluster.sh` →
   `../kind/deploy.sh`. kind-* 컨텍스트가 아니면 실행을 거부한다(docker stop 때문).
-- `../.venv` (run_all.sh와 동일: matplotlib numpy — plot만 필요, 드라이버는 stdlib).
+- python3(stdlib만 사용).
 - docker CLI (kind 노드 정지/재기동).
 
 ## 실행
 
 ```bash
-REGIME_TRIALS=10 RUN=paper ./run.sh          # 원샷: 3 비교군 × 10 trial (~2h)
+REGIME_TRIALS=10 RUN=feed ./run.sh           # 원샷: 3 비교군 × 10 trial (~2h) → regime.csv
 ARMS=dratsn REGIME_TRIALS=1 ./run.sh         # 게이트: 선점×DRA 경로만 빠르게
-../.venv/bin/python plot.py results/paper
+python3 build_feed.py results/feed           # → results/feed/scenario_feed.json (씬 오버레이용)
 ```
 
-단계 손호출(데모/시연 — figure 경로와 같은 코드, ADR-0037):
+단계 손호출(데모/시연 — 원샷 수집과 같은 코드):
 
 ```bash
 RUN=demo ./run.sh setup
@@ -57,7 +57,7 @@ VPLC_TOL_S=2 WATCH_TIMEOUT=240`.
 - fill 순서 = historian(일반) → vPLC → AI(TSN): 일반 노드를 먼저 채워 blind
   스케줄러도 초기엔 vPLC를 TSN에 앉힌다 — 3군의 pre-fault 출발점이 같고, 차이는
   failover 재배치에만 생긴다.
-- 90%는 request 산수(ADR-0037): 단위 filler + 트리머 pod가 노드 잔여를 정확히
+- 90%는 request 산수: 단위 filler + 트리머 pod가 노드 잔여를 정확히
   (100−UTIL)%로 고정한다. 트리머 없이는 내림 잔량 때문에 vPLC가 무선점 진입한다
   (gate 런에서 실측된 버그).
 - 일반 노드는 축출 AI 수용분(2×AI_MCPU)을 뺀 값까지만 채운다 — vanilla의 blind
@@ -79,21 +79,18 @@ VPLC_TOL_S=2 WATCH_TIMEOUT=240`.
 - `util.csv` — 풀별 활용률: `arm,trial,phase,pool,requests_mcpu,allocatable_mcpu,pct` (post는 생존 노드 기준)
 - `raw/` — 이벤트/pod 스냅샷 (로컬 시계 교차검증용)
 - `topology.env` — 측정 당시 풀 형상
-- `f15_recovery.png` — 복구 단계분해 + 착지 분포
-- `f16_plane.png` — 활용률×가용성 평면 세 코너 (주장 그림)
 - `scenario_feed.json` — Isaac twin feed (`build_feed.py results/<RUN>`으로 생성)
 
-## Isaac feed (build_feed.py — feed v2 스키마 SSOT)
+## Isaac feed (build_feed.py — feed v2 스키마)
 
 `regime.csv`(+`evictions.csv`, `topology.env`) → `scenario_feed.json`. 트윈 3트랙
-(physical=선언 / vanilla / dratsn)만 — **spare는 f16 전용 비교군이라 트랙이 아님**.
-대표 trial 선정 = modal 착지 그룹 내 resched 중앙값(선정 로직은 fig_twin(저장소에 없음)과 동일).
+(physical=선언 / vanilla / dratsn)만 — **spare는 비교군일 뿐 트랙이 아님**.
+대표 trial 선정 = modal 착지 그룹 내 resched 중앙값.
 
 스키마 v2 = v1(sim_model.load_feed가 읽는 t_ms/down_ms/resume/label) +
 disruption별 `stages`(detect/evict/sched/ready 누적 ms) + `evictions`(선점 도미노) +
 top-level `cluster`(nodes/util_pct/fault_node — 오버레이 레이어용). **baked와 live
-watcher가 같은 스키마를 공유한다(ADR-0037)** — 필드 정의 전문은 build_feed.py
-docstring이 SSOT.
+watcher가 같은 스키마를 공유한다** — 필드 정의 전문은 build_feed.py docstring.
 
 ## 검증 기준 (run.sh 말미 verdict)
 
@@ -105,9 +102,9 @@ docstring이 SSOT.
 ## 한계
 
 - 복구 수치는 kind 고유 타이밍(감지 기본값, 이미지 캐시) 포함 — kind 수치로만
-  표기한다(ADR-0037, fig_placement(저장소에 없음)의 "논문 수치=실클러스터" 분리 원칙과 대응).
+  표기한다. 논문 실험 수치는 실제 클러스터(E1~E6)에서만 낸다.
 - 축출은 1차 단층(AI→일반 빈자리)만. AI가 historian을 미는 연쇄 선점은 옵션으로
-  남긴다(ADR-0037).
+  남긴다.
 - Isaac feed는 `build_feed.py`로 연동됨(위 §Isaac feed). 씬 오버레이(v11)와
   live 모드가 cluster/stages/evictions 필드의 소비자.
 
@@ -116,8 +113,8 @@ docstring이 SSOT.
 `live_serve.py` — watch_fault.py의 폴/분류 로직을 증분 상태머신으로 돌리는
 watcher + HTTP 서버(stdlib only). 전체-상태 스냅샷을 `GET /state`로 서빙하고
 (필드명 = feed v2), Isaac Sim의 `isaac-sim/exts/dratsn.live` 확장이 pull해서
-v11 씬의 ClusterOverlay 프림을 세션 레이어로 재기록한다(ADR-0031 live 모드,
-자세한 사용법은 확장의 README).
+v11 씬의 ClusterOverlay 프림을 세션 레이어로 재기록한다(자세한 사용법은
+[확장의 README](../../isaac-sim/exts/dratsn.live/README.md)).
 
 ```bash
 RUN=demo ./run.sh setup && RUN=demo ./run.sh fill dratsn
@@ -130,7 +127,7 @@ RUN=demo ./run.sh record dratsn 1   # 복구(watch/CSV 겸용) — 데모만이�
 - `--arm dratsn|vanilla`가 존을 정한다(spare는 존 없음 → 거부). 암 전환 =
   서버 재시작.
 - inject-fault의 `state.env`(NODE0/T0)가 baked record와 live가 공유하는 handoff
-  (ADR-0037: 단계 손호출 = 데모 경로). mtime 변경 = 새 주입으로 간주하고 스테이지
+  (단계 손호출 = 데모 경로). mtime 변경 = 새 주입으로 간주하고 스테이지
   머신을 리셋한다.
 - 이벤트(fault/detect/evict/preempt/sched/ready/victim-resched)는 stdout과
   `/state`의 events 링버퍼(50)에 동시에 남는다 — 데모 나레이션 콘솔로 쓸 것.

@@ -1,4 +1,4 @@
-# fig_regime: the five-tier priority ladder of scenario A (ADR-0035, design doc §2).
+# fig_regime: the five-tier priority ladder of scenario A.
 # All tiers use the default preemptionPolicy (PreemptLowerPriority) — the
 # experiment's variable is scheduler awareness, not preemption willingness.
 # Values are ordered but otherwise arbitrary; user-defined classes must stay

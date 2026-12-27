@@ -9,7 +9,7 @@ baked bars. A cell whose controller is down stops producing (its pipeline
 counter pauses; the extension freezes the cell's bars/robots with "freeze"
 ops); recovery resumes at the next cycle boundary.
 
-Verdicts use the same declared model as the gauge (ADR-0036): P0 assembles
+Verdicts use the same declared model as the gauge: P0 assembles
 unconditionally (sim_model.run_track :275-280 mirror), P1/P2 draw
 sample_part(miss_rate(lam)). Constants mirror build_factory_scene.py
 (ast-parity-checked by test_overlay_map.py).

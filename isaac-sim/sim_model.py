@@ -6,9 +6,9 @@ line stopped) for each control track. Deliberately free of any Isaac Sim or thir
 party dependency so it runs locally and is shared by two consumers:
 
   build_factory_scene.py   bakes the verdicts into USD time samples
-  sweep.py                 sweeps lambda and writes metrics.csv
+  exts/dratsn.live         draws the live delay gauge and defect verdicts
 
-What is measured and what is declared (ADR-0036, 제어연동_시뮬레이션_설계.md):
+What is measured and what is declared:
   measured  which node a vPLC Pod lands on, how long the placement takes
   declared  the wire-delay distribution of an unprotected path: lognormal with
             median `lam_ms` and shape SIGMA (both swept). A protected path (P0)
@@ -22,11 +22,11 @@ lognormal (Fujimoto/Ata/Murata, IEICE Trans. Commun. 2001 — LAN delays are
 lognormal and uncorrelated), and operational-network measurements put the
 queueing tail of an unprotected path in the sub-ms..ms range under load
 (Papagiannaki et al., INFOCOM 2004). The declared parameters take their order
-of magnitude from there; the sweep defends the rest (ADR-0036).
+of magnitude from there; the rest is declared.
 
 A control loop runs periodically, not once per workpiece, so the verdict is taken
 over the control cycles that fall inside one assembly dwell. Every control cycle
-draws its own delay from the class distribution (per-cycle sampling, ADR-0036);
+draws its own delay from the class distribution (per-cycle sampling);
 an isolated late sample is absorbed by the trajectory, a consecutive run of them
 is not. A part is defective iff the longest run of missed deadlines reaches
 RUN_THRESHOLD.
@@ -167,8 +167,7 @@ class Placement:
 class Disruption:
     """One change event: the line goes down, then resumes at a new placement.
 
-    The v2 feed fields (stages/evictions/peer, see fig_regime/build_feed.py —
-    the schema SSOT) ride along untyped for the scene overlay; the verdict
+    The v2 feed fields (stages/evictions/peer, see experiments/fig_regime/build_feed.py) ride along untyped for the scene overlay; the verdict
     model itself never reads them.
     """
 
@@ -254,7 +253,7 @@ def state_at(track: Track, t_ms: float) -> tuple[bool, Placement]:
 
 def run_track(track: Track, lam_ms: float, rng: random.Random, n_cycles: int = N_CYCLES,
               sigma: float = SIGMA) -> list[CycleVerdict]:
-    """Per-cycle verdicts for one track, sampling every control cycle (ADR-0036).
+    """Per-cycle verdicts for one track, sampling every control cycle.
 
     Each held part draws all of its control cycles from the class distribution,
     so the run structure (worst_run) is real, not just the final verdict. P0 is
@@ -299,7 +298,7 @@ def expected_summary(
 ) -> dict[str, float]:
     """Same accounting as summarize() but analytic, with no sampling noise.
 
-    Used by the sweep: the curve should show the model, not the seed. The
+    Shows the model, not the seed. The
     per-cycle miss probability is the same lognormal tail run_track samples
     from, so the two agree in expectation (the self test checks this).
     """

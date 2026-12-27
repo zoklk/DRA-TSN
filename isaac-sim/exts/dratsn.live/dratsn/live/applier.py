@@ -53,7 +53,7 @@ def _bind(stage, prim, material_name):
 def _ensure_cube(stage, path, translate, scale, material_name, visible):
     """Existing prims are updated in place; a prim the baked scene does not
     have (a live placement that differs from the baked trial) is defined in
-    the session layer, inside the fixed naming contract (ADR-0033 §6)."""
+    the session layer, inside the fixed naming contract."""
     prim = stage.GetPrimAtPath(path)
     if not prim:
         cube = UsdGeom.Cube.Define(stage, path)

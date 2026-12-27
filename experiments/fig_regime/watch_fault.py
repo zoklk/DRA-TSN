@@ -2,7 +2,7 @@
 """fig_regime helper — three subcommands sharing one kubectl JSON layer.
 
 plan   per-node filler counts to reach a target utilisation (request arithmetic,
-       ADR-0037: the scheduler sees requests, not usage, so the regime is built
+       the scheduler sees requests, not usage, so the regime is built
        from requests alone)
 util   append one pre/post utilisation snapshot per pool to util.csv
 watch  the record stage: poll the API during a node fault and decompose the

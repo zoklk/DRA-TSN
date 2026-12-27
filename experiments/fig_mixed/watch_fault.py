@@ -207,7 +207,7 @@ def cmd_free(a):
 def live_tx_domains(node):
     """Domains for which `node` still publishes a TX TSNStream.
 
-    This is the judgment (ADR-0039 §4). It is a control-plane fact, which is the
+    This is the judgment. It is a control-plane fact, which is the
     only kind available here: kind runs -dataplane=false, so no eBPF map or
     tagged frame exists to inspect. A pod can be Running on a TSN-labelled node
     and still have no path — that silent failure is exactly what the vanilla arm
@@ -250,7 +250,7 @@ def cmd_watch(a):
             "node": p["spec"].get("nodeName", ""),
         }
         # the tracked group = the guaranteed workloads sitting on the dying node.
-        # ADR-0039 §4 keeps ai-inference elsewhere, so in practice this is the
+        # The scenario keeps ai-inference elsewhere, so in practice this is the
         # single vPLC — the dict shape survives from when two pods were staged.
         if labels.get("mixed-group") == "guaranteed" and \
            p["spec"].get("nodeName") == a.node0:

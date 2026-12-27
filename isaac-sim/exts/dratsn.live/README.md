@@ -1,13 +1,13 @@
-> 기록으로 보존한다. 2026-12 이후 유지하지 않는다.
-> 결과 데이터는 저장소에 없다(복원 때 코드만 가져왔다).
-> 필요한 환경: kind 클러스터 2개, Isaac Sim이 도는 GPU 노드.
+> Digital Shadow(졸업논문 5.5절)의 코드로 남긴다. 2026-12 이후 유지하지 않는다.
+> 씬 파일(usda)과 결과 데이터는 저장소에 없다. 씬은 아래 "씬 만들기"로 다시 굽는다.
+> 필요한 환경: kind 클러스터 2개(`experiments/kind`), Isaac Sim이 도는 GPU 노드.
 
 # dratsn.live — 라이브 클러스터 오버레이 (Kit 확장)
 
 kind 클러스터에서 fig_regime 시나리오 A(failover)를 실제로 실행하면, 이미 열려
 있는 v11 씬의 `/World/ClusterOverlay` 프림이 실시간으로 따라 움직인다.
-ADR-0031의 live 모드: baked replay와 같은 feed v2 이벤트 스키마(ADR-0037),
-같은 프림 명명 계약(ADR-0033 §6)을 쓰되, 데이터가 굽는 시점이 아니라 지금
+live 모드: baked replay와 같은 feed v2 이벤트 스키마(`experiments/fig_regime/build_feed.py`),
+같은 프림 명명 계약(`overlay_map.py`)을 쓰되, 데이터가 굽는 시점이 아니라 지금
 클러스터에서 온다.
 
 ```
@@ -39,7 +39,7 @@ kind×N ──(kubectl 폴 0.25s)── live_serve.py(통합: 클러스터 polle
   구동. vPLC가 Running이 아니면: 리듬 속성은 현재 프레임 값으로
   freeze(고정), 파이프라인은 일시정지, 와이어 탈색 — 복구 시 clear로
   타임라인이 되찾고 다음 사이클 경계부터 재개. 제품 판정은 게이지와
-  **같은 선언 모델**(ADR-0036: P0 무조건 양품, P1/P2 lognormal draw) —
+  **같은 선언 모델**(`isaac-sim/sim_model.py`: P0 무조건 양품, P1/P2 lognormal draw) —
   lane → 지연 → 불량률 인과가 화면에서 닫힌다. 라이브 씬 루트는
   `factory_three_cells_v11_live.usda`(기존 overlay를 이름으로 재사용,
   replay 3파일 무수정); 루트 파일명에 `_live`가 없으면 확장은 자동으로
@@ -49,6 +49,23 @@ kind×N ──(kubectl 폴 0.25s)── live_serve.py(통합: 클러스터 polle
   세션 default가 baked 타임샘플을 마스킹하므로(레이어 강도) replay 애니메이션
   위에 라이브 상태가 덮인다. 디스크의 usda 파일은 절대 쓰지 않는다 —
   확장을 끄면(또는 서버가 없으면) 씬은 정확히 baked 파일 그대로다.
+
+## 씬 만들기
+
+씬은 Isaac Sim 컨테이너 안에서 `build_factory_scene.py`로 굽는다(`isaac-sim/`에서, `sim_model.py`와
+같은 디렉터리). 오버레이 레이어는 v2 feed(`cluster` 블록)가 있어야 그려지므로 먼저
+`experiments/fig_regime`에서 수집하고 feed를 만든다.
+
+```bash
+# kind 호스트: 수집 → feed
+cd experiments/fig_regime && REGIME_TRIALS=10 RUN=feed ./run.sh && python3 build_feed.py results/feed
+# Isaac Sim 컨테이너: replay 씬(root + _base + _overlay) → 라이브 베이스
+./python.sh build_factory_scene.py <scene>/factory_three_cells_v11.usda --feed scenario_feed.json
+./python.sh build_factory_scene.py <scene>/factory_three_cells_v11_live.usda --live-base
+```
+
+`--live-base`는 같은 디렉터리의 `factory_three_cells_v11_overlay.usda`를 그대로 재사용하고
+리듬 베이스와 새 root만 쓴다.
 
 ## 배치 레이아웃
 
@@ -71,9 +88,8 @@ RUN=demo ./run.sh inject-fault      # 이후 화면에서 detect→evict→sched
 RUN=demo ./run.sh record dratsn 1   # 노드 복구 + CNC 스트림 수리
 ```
 
-**cross-host** (랩 구성: kind=dev 호스트, Isaac=gpu-spark2): url만
-`http://<dev-host-ip>:8787/state`. 컨테이너 재생성 커맨드는
-`isaac-sim/gpu-spark2_Isaac-Sim_세팅.md`의 live 절 참고.
+**cross-host** (kind 호스트와 Isaac Sim GPU 노드가 다를 때): url만
+`http://<kind-host-ip>:8787/state`로 바꾼다.
 
 ## 이중 클러스터 동시 시연 + 인터랙티브 주입
 
@@ -116,9 +132,9 @@ curl -X POST localhost:8787/restore -d '{}'
 409, 마지막 TSN 생존 노드를 위협하면 응답 `notes`에 경고(vPLC Pending 가능 —
 정직한 실패 모드라 시연해도 됨).
 
-씬은 한 클러스터(paper2, dratsn-worker*) 기준으로 구워졌지만 라이브 클러스터
+씬은 한 클러스터(dratsn-worker*) 기준으로 구워졌지만 라이브 클러스터
 이름이 달라도 됨 — 존의 `Nodes/` 자식 프림을 **인덱스 기반 별칭**으로 매핑
-(랙=클래스, 레벨=순번이라는 ADR-0033의 위치 기반 정체성 그대로. 예:
+(랙=클래스, 레벨=순번이라는 위치 기반 정체성 그대로. 예:
 `vanilla-worker2` → baked `dratsn_worker2`).
 
 ## 설정 (`--/exts/dratsn.live/<key>=`)
@@ -140,7 +156,7 @@ curl -X POST localhost:8787/restore -d '{}'
 | `evictions[]` | `Actors/Victim_i` | 선점 도미노, 빈 슬롯을 vPLC가 재사용 |
 | `stages.detect/sched` | Platform/LaneProt emissive 펄스 | Filter/Score 모멘트 |
 | tracked 위치 | `Ribbon/Stream_0` 가시성, `Binding` 곡선 | 보호 레인 점유, 수직 바인딩 |
-| (매 tick) | `DelayGauge` | ADR-0036 선언 lognormal 리샘플, >1 ms=적색 |
+| (매 tick) | `DelayGauge` | `sim_model.py` 선언 lognormal 리샘플, >1 ms=적색 |
 
 vanilla 암은 `--arm vanilla`로 서버를 재시작하면 VanillaK8s 존이 움직인다.
 spare 암은 존이 없어 서버가 거부한다. 라이브 배치가 baked 대표 trial과 달라도
@@ -185,6 +201,5 @@ echo /World/Cameras/OverviewCluster | sudo tee documents/dratsn_factory/capture.
   으로 되살아나 한 프림에 두 스토리가 겹친다(부품+완성품 동시 표시). baked
   replay를 보려면 확장을 끄고(또는 서버 없이) 재생할 것.
 - 장수 kind 클러스터에서 DRA claim prepare가 wedge되면 해당 노드의 드라이버
-  파드를 재생성하고 ResourceSlice 재발행을 기다린 뒤 setup/fill을 재시도
-  (ADR-0037 후기).
+  파드를 재생성하고 ResourceSlice 재발행을 기다린 뒤 setup/fill을 재시도한다.
 - `nerdctl restart`가 healthcheck timer unit 충돌로 실패하면 stop → start로 우회.

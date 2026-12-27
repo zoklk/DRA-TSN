@@ -1,27 +1,25 @@
 #!/usr/bin/env python3
 """regime.csv -> scenario_feed.json for the Isaac Sim twin (feed v2).
 
-Successor of fig_twin/build_feed.py (kept untouched as the 12w/cordon record,
-ADR-0037): the measured source is now the tight-regime failover collection in
-this directory. Only the placement side is measured; everything else in the
+The measured source is the tight-regime failover collection in this directory
+(run.sh). Only the placement side is measured; everything else in the
 feed is either a track constant or a declared parameter:
 
   measured   which node each track's vPLC runs on before and after the node
              death, the staged recovery times (regime.csv), and the eviction
              domino (evictions.csv) — all collected on kind
   constant   tagging. vanilla has no DRATSN so its frames are never tagged;
-             dratsn always tags (fig_tagging: 200/200 on the wire)
+             dratsn always tags (E4: no violations on the wire)
   declared   the physical PLC track: fixed node, replacement time from the
              literature lower bound. Wire-delay distributions are declared in
-             sim_model, not here (ADR-0036)
+             sim_model, not here
 
 The spare arm is collected for f16 (utilisation x availability) but is NOT a
 twin track: the scene contrasts control planes (physical / vanilla K8s /
-DRATSN), not cluster sizing policies, and the stage has exactly three cells
-(ADR-0033).
+DRATSN), not cluster sizing policies, and the stage has exactly three cells.
 
 Feed v2 event schema — shared verbatim by the baked path (this file) and the
-planned live watcher (ADR-0037: one schema, two sources). v1 consumers keep
+planned live watcher. v1 consumers keep
 working: sim_model.load_feed reads only the v1 fields and ignores the rest.
 
   {
@@ -124,8 +122,8 @@ def load(path: Path) -> dict[str, list[dict]]:
 def representative(trials: list[dict], prefer_transition: bool = False) -> dict:
     """The typical row: the arm's usual placement outcome, at median latency.
 
-    Same selection as fig_twin (modal on_tsn1 group, then closest to the median
-    resched_ms inside it) — one replayed run must be typical in the dimension
+    Selection: modal on_tsn1 group, then closest to the median resched_ms
+    inside it — one replayed run must be typical in the dimension
     that matters, and a pure latency median could pick a minority placement.
     Every (trial, vPLC) row is a sample; the two vPLCs of a trial share the
     detect stage but land independently.

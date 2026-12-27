@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""fig_mixed live watcher — the live half of the ADR-0039 contract.
+"""fig_mixed live watcher — the live half of the fig_mixed scenario.
 
 One server for the whole shadow: N kind-cluster pollers (one per arm, each
 pinned to its own kubeconfig), the declared physical-PLC state machine, and
@@ -125,8 +125,8 @@ class ClusterPoller(threading.Thread):
         """node -> the TX stream domains it still publishes (one kubectl call).
 
         This is the piece of the scene's path premise that must be MEASURED:
-        the HA layout puts a workload's stream on k of the M TSN nodes
-        (ADR-0039 §2), so a TSN node without that domain has a NIC and nothing
+        the HA layout puts a workload's stream on k of the M TSN nodes,
+        so a TSN node without that domain has a NIC and nothing
         else. Same source as `_tx_domains`, batched for the whole snapshot.
         """
         d = self._kget("tsnstreams")
@@ -218,7 +218,7 @@ class ClusterPoller(threading.Thread):
 
         # healthy-baseline MAC capture, once per Ready node. docker stop/start
         # regenerates a kind node's eth0 MAC, which breaks the CNC stream ×
-        # TSNNic join and GCs the node's TX TSNStreams (ADR-0037); /restore
+        # TSNNic join and GCs the node's TX TSNStreams; /restore
         # puts the recorded MAC back so the join re-forms on its own. After
         # unmanaged restarts run `run.sh repair <node>` once.
         for n in workers:
@@ -388,8 +388,8 @@ class ClusterPoller(threading.Thread):
 
     def _heal_prepare_wedge(self, t):
         """A long-lived kind kubelet wedges DRA claim prepare: the rescheduled
-        vPLC binds (sched fires) but sticks in ContainerCreating with no error
-        (ADR-0037 후기). run.sh setup probes for this before a run; during a
+        vPLC binds (sched fires) but sticks in ContainerCreating with no error.
+        run.sh setup probes for this before a run; during a
         live episode the same remedy — restart that node's kubelet — is
         applied automatically once when ready lags sched by >35 s."""
         if self.wedge_healed:
@@ -500,7 +500,7 @@ class ClusterPoller(threading.Thread):
     # -- snapshot assembly ---------------------------------------------------
 
     def _assemble(self, node_list, util, tracked, peer, pods, t):
-        # ADR-0039 §4 keeps ai-inference off the fault node, so exactly one
+        # The scenario keeps ai-inference off the fault node, so exactly one
         # guaranteed workload is ever displaced and fault_vplcs holds one entry.
         # The peer plumbing below is inert here and kept only so the snapshot
         # shape stays identical to the one the Isaac extension already consumes.
@@ -613,7 +613,7 @@ class ClusterPoller(threading.Thread):
 
 
 class PlcState:
-    """The physical-PLC track: declared, no hardware (ADR-0031). fail starts
+    """The physical-PLC track: declared, no hardware. fail starts
     the declared repair countdown (compressed scale — document alongside the
     thesis's declared repair time); repair ends it immediately."""
 
@@ -678,7 +678,7 @@ class PlcState:
 def inject_fault(poller, node, force):
     """Interactive fault injection: docker-stop a worker and arm the stage
     machine through the same state-env handoff run.sh inject-fault uses —
-    baked record and live demo stay one code path (ADR-0037)."""
+    baked record and live demo stay one code path."""
     snap, _ = poller.latest()
     if snap is None or not snap["cluster"]["nodes"]:
         return 503, {"error": "no cluster snapshot yet"}
@@ -867,7 +867,7 @@ def main():
     ap.add_argument("--interval", type=float, default=0.25)
     ap.add_argument("--lam-ms", type=float, default=0.7,
                     help="declared BE delay median (gauge + live defect draws, "
-                         "ADR-0036)")
+                         "isaac-sim/sim_model.py)")
     ap.add_argument("--domains", default="vplc-line=cell-A",
                     help="app=domain pairs, comma separated — which stream "
                          "domain each tracked workload needs. Drives the live "

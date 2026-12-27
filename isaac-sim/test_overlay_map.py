@@ -9,7 +9,7 @@ Three parts (plan §검증 1):
   (a) constant parity — ast-parse build_factory_scene.py and assert the
       mirrored constants in overlay_map are identical (drift guard)
   (b) golden ops — a synthesized snapshot must produce ops whose paths all
-      match the fixed naming contract (ADR-0033 §6), conserve blade counts,
+      match the fixed naming contract, conserve blade counts,
       and land the tracked actor on the resume node
   (c) session masking — open the real v11 stage, apply the ops to the
       session layer, and assert the resolved value at timecode 0 equals the
@@ -37,7 +37,7 @@ PARITY_NAMES = [
     "VPLC_MCPU_DEFAULT", "BE_MAX_MS", "SHELF_DZ", "OVL_SW_Z", "RIBBON_W",
     "RIBBON_T", "LANE_W", "LANE_GAP", "NODE_ALLOC_MCPU", "ARRIVE_GLOW",
     "GLOW_FRAMES", "DEAD_WIRE", "RACK_X",
-    # v12 (ADR-0040)
+    # v12
     "SCENE_VER", "GPU_NODE_SUFFIX",
 ]
 

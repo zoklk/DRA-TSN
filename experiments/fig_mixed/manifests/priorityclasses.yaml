@@ -1,4 +1,4 @@
-# fig_mixed workload ladder (ADR-0039 §1).
+# fig_mixed workload ladder.
 #
 # The names double as the `tier` label on every pod, which is how the watcher
 # classifies what got displaced.
@@ -15,7 +15,7 @@
 #
 # preemptionPolicy is the default (PreemptLowerPriority) everywhere, and the fill
 # deliberately leaves no room: a displaced guaranteed workload MUST preempt to
-# land (run.sh fill(), ADR-0039 §5). That is what makes the elastic/guaranteed
+# land (run.sh fill()). That is what makes the elastic/guaranteed
 # axis do visible work — with spare headroom nothing is ever pushed and the
 # ladder below has no observable effect.
 apiVersion: scheduling.k8s.io/v1

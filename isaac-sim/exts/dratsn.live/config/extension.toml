@@ -1,7 +1,7 @@
 [package]
 version = "0.1.0"
 title = "DRATSN live cluster overlay"
-description = "Rewrites /World/ClusterOverlay prim attributes from a live kind cluster via live_serve.py (ADR-0031/0033 live mode)."
+description = "Rewrites /World/ClusterOverlay prim attributes from a live kind cluster via live_serve.py."
 category = "simulation"
 authors = ["DRATSN"]
 readme = "../README.md"

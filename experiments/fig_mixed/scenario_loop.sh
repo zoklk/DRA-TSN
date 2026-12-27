@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fig_mixed scenario loop — the live demo driver (ADR-0039 §개정).
+# fig_mixed scenario loop — the live demo driver.
 #
 # This is the reproducible artifact. Not a collector whose output gets replayed:
 # the scene shows the cluster as it is, and this script drives the cluster
@@ -81,9 +81,8 @@ restore_all_arms() {
 }
 trap restore_all_arms EXIT
 
-# Cycle windows. plot.py needs to know where each episode starts and ends so it
-# can cut out the rebuild between cycles — that gap is an experiment reset, not
-# an event, and drawing it would put a spurious dip in the waveform.
+# Cycle windows: where each episode starts and ends, so the rebuild between
+# cycles (an experiment reset, not an event) can be told apart in the timeline.
 CYCLES_CSV="results/$RUN/cycles.csv"
 mkdir -p "results/$RUN"
 [ -f "$CYCLES_CSV" ] || echo "cycle,t_ready_ms,t_inject_ms,t_restore_ms" > "$CYCLES_CSV"
@@ -142,5 +141,4 @@ for c in $(seq 1 "$CYCLES"); do
 done
 
 info "timeline: results/$RUN/timeline-<arm>.csv + cycles.csv"
-info "figure:   ../.venv/bin/python plot.py results/$RUN"
 summary

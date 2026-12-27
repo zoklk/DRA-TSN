@@ -1,7 +1,7 @@
 # kind cluster for the control-plane reproduction path.
 # K8s >= 1.34 (DRA GA / resource.k8s.io/v1) — kind v0.30+ default node image is fine.
 #
-# 6 workers: 3 labelled TSN-capable by deploy.sh + 3 general (ADR-0037).
+# 6 workers: 3 labelled TSN-capable by deploy.sh + 3 general.
 # The earlier 12-worker shape existed so a blind scheduler could not land on a
 # TSN node by luck; in the tight regime of fig_regime the TSN nodes sit at ~90%
 # requests, so the regime itself replaces that statistical device — a blind
@@ -21,7 +21,7 @@ name: dratsn
 #
 # Node-failure detection is cut from the kube defaults (~44 s measured median in
 # fig_regime paper2) to ~8 s. Detection is an arm-invariant constant, so it is
-# never compared between arms (ADR-0039 §10); the point is to make the stopped
+# never compared between arms; the point is to make the stopped
 # interval of the production waveform a realistic length and to keep the live
 # demo loop from being dominated by dead time.
 #

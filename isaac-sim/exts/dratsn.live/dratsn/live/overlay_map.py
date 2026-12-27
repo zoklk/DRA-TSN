@@ -4,8 +4,8 @@ The same file is consumed by the Kit extension (dratsn.live) and by the local
 usd-core smoke test (isaac-sim/test_overlay_map.py). Every constant and layout
 function mirrors build_factory_scene.py (line refs in docstrings); the mirror
 is deliberate — the builder boots SimulationApp at import time so it cannot be
-imported outside Kit, and the finished v11 scene must not be touched
-(ADR-0033 §6: live mode rewrites overlay prim attributes only). Drift is
+imported outside Kit, and the finished v11 scene must not be touched.
+Drift is
 caught by the ast-based constant-parity test.
 
 Op tuples (consumed by applier.apply, all authored as session-layer defaults):
@@ -20,7 +20,7 @@ import math
 import random
 
 try:  # SIGMA is the one declared-model constant shared with the floor model
-    import sim_model as _M          # stdlib-only by design (ADR-0036)
+    import sim_model as _M          # stdlib-only by design
     SIGMA = _M.SIGMA
 except Exception:                   # pragma: no cover - test env without path
     SIGMA = 1.0
@@ -48,7 +48,7 @@ RIBBON_W, RIBBON_T = 1.04, 0.10
 LANE_W, LANE_GAP = 0.36, 0.05
 NODE_ALLOC_MCPU = 12000.0
 ARRIVE_GLOW = 3.0
-# v12 (ADR-0040): device axis + path premise
+# v12: device axis + path premise
 SCENE_VER = "v12"
 GPU_NODE_SUFFIX = "2345"
 GLOW_FRAMES = 14
@@ -70,7 +70,7 @@ CAP_RED = (0.90, 0.10, 0.08)
 ZONE_OF_ARM = {"dratsn": "DRATSN", "vanilla": "VanillaK8s"}
 
 # blade tiers in stack order (builder :1059-1060): (tier, live mat, dead mat)
-# fig_regime PriorityClass names and fig_mixed workload names (ADR-0039 §1)
+# fig_regime PriorityClass names and fig_mixed workload names
 # both land on the same two colours
 BLADE_TIERS = (("it-historian", "BlockLog", "BlockLog"),
                ("ot-monitoring", "BlockLog", "BlockLog"),
@@ -97,7 +97,7 @@ def ai_pods(pods):
 
 
 def has_gpu(n):
-    """Does this node own a GPU (builder _has_gpu, ADR-0039 §9 presence only)."""
+    """Does this node own a GPU (builder _has_gpu)."""
     g = n.get("gpu")
     if isinstance(g, dict):
         return bool(g.get("count", 1))
@@ -110,7 +110,7 @@ def has_tsn_path(n, tracked_domain=None):
     """Does this node publish the tracked line's stream (builder _has_path).
 
     Measured: `domains` is what the node's TSNStreams actually carry, so a TSN
-    node outside the HA set (ADR-0039 §2) shows a NIC and no path. A snapshot
+    node outside the HA set shows a NIC and no path. A snapshot
     without the field predates it and is treated as "all TSN nodes have one".
     """
     if not n["tsn"]:

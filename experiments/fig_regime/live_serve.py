@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""fig_regime live watcher — the live half of the ADR-0037 contract.
+"""fig_regime live watcher — the live half of the fig_regime scenario.
 
 One server for the whole shadow: N kind-cluster pollers (one per arm, each
 pinned to its own kubeconfig), the declared physical-PLC state machine, and
@@ -12,8 +12,7 @@ one HTTP endpoint the Isaac extension (isaac-sim/exts/dratsn.live) pulls.
 
 Cluster observation is the k8s API (kubectl JSON polls, 0.25 s — same rules
 as watch_fault.py, ported as an incremental state machine). Field names in
-each arm snapshot follow the feed v2 schema (build_feed.py docstring, the
-SSOT). Fault injection/restore and the PLC fail/repair ride HTTP because
+each arm snapshot follow the feed v2 schema (build_feed.py docstring). Fault injection/restore and the PLC fail/repair ride HTTP because
 they act outside the k8s API (docker stop/start; a declared track).
 
   GET  /state              {v:3, ts_ms, lam_ms, seq, arms:{<arm>:...}, plc:...}
@@ -186,7 +185,7 @@ class ClusterPoller(threading.Thread):
 
         # healthy-baseline MAC capture, once per Ready node. docker stop/start
         # regenerates a kind node's eth0 MAC, which breaks the CNC stream ×
-        # TSNNic join and GCs the node's TX TSNStreams (ADR-0037); /restore
+        # TSNNic join and GCs the node's TX TSNStreams; /restore
         # puts the recorded MAC back so the join re-forms on its own. After
         # unmanaged restarts run `run.sh repair <node>` once.
         for n in workers:
@@ -293,8 +292,8 @@ class ClusterPoller(threading.Thread):
 
     def _heal_prepare_wedge(self, t):
         """A long-lived kind kubelet wedges DRA claim prepare: the rescheduled
-        vPLC binds (sched fires) but sticks in ContainerCreating with no error
-        (ADR-0037 후기). run.sh setup probes for this before a run; during a
+        vPLC binds (sched fires) but sticks in ContainerCreating with no error.
+        run.sh setup probes for this before a run; during a
         live episode the same remedy — restart that node's kubelet — is
         applied automatically once when ready lags sched by >35 s."""
         if self.wedge_healed:
@@ -502,7 +501,7 @@ class ClusterPoller(threading.Thread):
 
 
 class PlcState:
-    """The physical-PLC track: declared, no hardware (ADR-0031). fail starts
+    """The physical-PLC track: declared, no hardware. fail starts
     the declared repair countdown (compressed scale — document alongside the
     thesis's declared repair time); repair ends it immediately."""
 
@@ -567,7 +566,7 @@ class PlcState:
 def inject_fault(poller, node, force):
     """Interactive fault injection: docker-stop a worker and arm the stage
     machine through the same state-env handoff run.sh inject-fault uses —
-    baked record and live demo stay one code path (ADR-0037)."""
+    baked record and live demo stay one code path."""
     snap, _ = poller.latest()
     if snap is None or not snap["cluster"]["nodes"]:
         return 503, {"error": "no cluster snapshot yet"}
@@ -756,7 +755,7 @@ def main():
     ap.add_argument("--interval", type=float, default=0.25)
     ap.add_argument("--lam-ms", type=float, default=0.5,
                     help="declared BE delay median (gauge + live defect draws, "
-                         "ADR-0036)")
+                         "isaac-sim/sim_model.py)")
     ap.add_argument("--plc-repair-s", type=float, default=90.0,
                     help="declared physical-PLC repair time, compressed scale")
     a = ap.parse_args()

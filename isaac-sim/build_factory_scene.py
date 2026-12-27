@@ -17,8 +17,8 @@ What the scene shows and where it comes from:
                          uplinks (N: slack budget + bandwidth ledger), an inert
                          storage slab (S) — request-side declarations, no traffic
 
-v12 answers "a TSN NIC is not a path" on screen (ADR-0040): the device axis
-becomes visible (a GPU slot column beside the blade stack, ADR-0039 topology),
+v12 answers "a TSN NIC is not a path" on screen: the device axis
+becomes visible (a GPU slot column beside the blade stack, fig_mixed topology),
 the stream path is drawn as a chain that reaches the cell instead of stopping
 at the switch, a TSN node that has no configured path to that cell is drawn
 grey-trunked with no chain at all, the protected queue shows its empty slots
@@ -26,7 +26,7 @@ next to the occupied ones, and the opening seconds light the chains once — the
 CNC allocation beat, so the premise is on screen before the fault is.
 
 The verdict itself lives in sim_model.py, which has no Isaac dependency, so the
-same decisions drive both this stage and the lambda sweep.
+same decisions drive both this stage and the live gauge.
 
 Usage (inside the Isaac Sim container):
   ./python.sh build_factory_scene.py out.usda [--feed feed.json] [--lambda 5.0]
@@ -46,7 +46,7 @@ _ap.add_argument("output")
 _ap.add_argument("--feed", help="scenario feed json (default: built-in scenario A)")
 _ap.add_argument("--lambda", dest="lam", type=float, default=0.5,
                  help="unprotected-path delay median, ms (0.5 sits in the "
-                      "ADR-0036 transition band, so the vanilla track fails "
+                      "declared transition band, so the vanilla track fails "
                       "stochastically rather than always)")
 _ap.add_argument("--seed", type=int, default=0)
 _ap.add_argument("--live-base", action="store_true",
@@ -55,7 +55,7 @@ _ap.add_argument("--live-base", action="store_true",
                       "item/product/wire/packet samples. Emits "
                       "<stem>_base.usda plus a root that sublayers the "
                       "EXISTING v11 overlay — the replay files stay untouched "
-                      "(ADR-0033 hybrid live mode)")
+                      "")
 ARGS, _ = _ap.parse_known_args()
 
 from isaacsim import SimulationApp
@@ -824,7 +824,7 @@ def bake_pod_bob(bob_op, spin_op, marker_z=0.0):
 
 
 # --- cluster overlay (v11) --------------------------------------------------
-# The abstract C/N/S resource layer above the two K8s zones (ADR-0033 후기):
+# The abstract C/N/S resource layer above the two K8s zones:
 # node boxes hold CPU-request block stacks (C), each node hangs a two-lane
 # ribbon uplink onto its floor switch cabinet (N: protected lane = slack budget,
 # BE lane = declared-bandwidth ledger fill), and an inert storage slab says S is
@@ -862,14 +862,14 @@ NODE_ALLOC_MCPU = 12000.0          # kind worker allocatable (util.csv 36000/3)
 STACK_MARGIN = 0.04
 ARRIVE_GLOW = 3.0                  # emissive spike factor on an actor's landing
 
-# --- v12 (ADR-0040) ---------------------------------------------------------
+# --- v12 ---------------------------------------------------------
 SCENE_VER = "v12"
 ZONE_CELL_X = {"VanillaK8s": 0.0, "DRATSN": -7.0}   # the zone's tracked cell
 # Device axis: feed v2 has no device block, so the fig_mixed topology is
-# declared here (ADR-0039 §0 — TSN+GPU x2 are the contested nodes, GPU x2 are
+# declared here (fig_mixed topology — TSN+GPU x2 are the contested nodes, GPU x2 are
 # the elastic pool). A node name ending in one of these digits owns GPUs.
 GPU_NODE_SUFFIX = "2345"
-# ADR-0039 §9: presence, not quantity. One box left of the CPU column, about
+# Presence, not quantity. One box left of the CPU column, about
 # half the cage tall and one socket wide. Nodes without a GPU get nothing at
 # all. Claim reads like a core socket — dark when free, workload colour when
 # taken (§9's achromatic-body-plus-cap did not read on screen).
@@ -904,9 +904,9 @@ def _lane(stage, root, name, x, y_front, x_off, width, z, mat, length=RIB_LEN):
 
 
 def _has_gpu(n):
-    """Does this node own a GPU at all (ADR-0039 §9 — presence, not quantity).
+    """Does this node own a GPU at all.
 
-    The feed has no device axis, so the ADR-0039 topology is declared via
+    The feed has no device axis, so the fig_mixed topology is declared via
     GPU_NODE_SUFFIX; a feed that grows a `gpu` field wins.
     """
     g = n.get("gpu")
@@ -941,7 +941,7 @@ def _has_path(nodes, tracked_domain=None):
     """name -> does this node publish the tracked line's stream.
 
     MEASURED, not declared: the HA layout provisions a workload's stream on k
-    of the M TSN nodes (ADR-0039 §2), so a TSN node outside that set has a NIC
+    of the M TSN nodes, so a TSN node outside that set has a NIC
     and no path. `cluster.nodes[].domains` carries what the node actually
     publishes; a feed too old to have the field falls back to "every TSN node
     has one", which is what that older experiment in fact did.
@@ -1134,7 +1134,7 @@ def overlay_zone(stage, zone, track, cluster, arm_net, verdicts):
                   f"placement but publishes no tracked stream")
 
     # --- geometry: node towers stacked above the class racks ----------------
-    # Rack A carries the TSN nodes, rack B the general ones (ADR-0033 §6: the
+    # Rack A carries the TSN nodes, rack B the general ones (the
     # rack is the class, the tower level is the node), so placement reads
     # vertically: the pod marker on the rack sits directly under its tower.
     rack_tsn_x, rack_be_x = RACK_X[zone]
@@ -1220,7 +1220,7 @@ def overlay_zone(stage, zone, track, cluster, arm_net, verdicts):
         # AI, slate historian), one block = ~one core of requests; dark
         # sockets = free cores, so the 90% regime is literally 11/12 filled
         # two vocabularies live here: fig_regime's PriorityClass names and
-        # fig_mixed's workload names (ADR-0039 §1). Both map onto the same two
+        # fig_mixed's workload names. Both map onto the same two
         # colours — slate for droppable bulk and the control plane's own
         # requests, AI orange for the GPU-hungry inference/training tiers.
         tiers = (("it-historian", m_log, m_log), ("ot-monitoring", m_log, m_log),
@@ -1246,7 +1246,7 @@ def overlay_zone(stage, zone, track, cluster, arm_net, verdicts):
                  mats[core_state[i]] if filled else mats[m_empty])
         units_used[name] = used
 
-        # the device axis (ADR-0039 §9): one achromatic box left of the blades,
+        # the device axis: one achromatic box left of the blades,
         # capped in the workload colour when claimed. Presence, not quantity —
         # the same "special resource = structure, not gauge" grammar as the
         # protected lane, so only the contested TSN+GPU nodes carry both.
@@ -1509,7 +1509,7 @@ def overlay_zone(stage, zone, track, cluster, arm_net, verdicts):
         mats.diffuse(name, DEAD_WIRE, f_fault)
 
     # live delay gauge: the same declared lognormal that drives the floor
-    # verdicts (ADR-0036), resampled for display on the lane the vPLC actually
+    # verdicts, resampled for display on the lane the vPLC actually
     # rides. dratsn bobs inside the reserved 1 ms bound on the protected lane;
     # vanilla rides the best-effort lane (0..3 ms scale) and flashes red every
     # time a draw crosses the 2 ms cycle deadline. Same model as the defects,

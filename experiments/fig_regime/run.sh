@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fig_regime: scenario A "failover with no spare" (ADR-0035/0037).
+# fig_regime: scenario A "failover with no spare".
 #
 # A tight-regime cluster (TSN nodes ~90% requested, the slack occupied by IT/AI
 # pods) loses a TSN node. Three strategies contend on the utilisation x
@@ -14,15 +14,15 @@
 #            -> DRA Filter narrows preemption to surviving TSN nodes: exactly
 #               the lowest-priority AI pods there are evicted, vPLC stays on TSN
 #
-# The one unverified mechanism this driver exists to exercise (ADR-0035 §결과):
+# The one unverified mechanism this driver exists to exercise:
 # a claim-holding pod acting as *preemptor* must pass the dynamicresources
 # Filter inside the PostFilter preemption simulation.
 #
 # Fault = docker stop <node> (real node death: detection -> taint eviction ->
 # reschedule all measured). Recovery is reported stage-decomposed:
-# detect / evict / schedule / ready, ms from the docker stop (ADR-0037).
+# detect / evict / schedule / ready, ms from the docker stop.
 #
-# Staged driver (ADR-0037): each stage is an independent subcommand so the
+# Staged driver: each stage is an independent subcommand so the
 # figure path and a live demo share one code path.
 #   ./run.sh setup                one-time fixtures (PCs, claim template, csv)
 #   ./run.sh fill <arm>           build the regime for one arm
@@ -38,7 +38,6 @@ cd "$(dirname "$0")"
 PHASE="fig_regime"
 
 # env.sh has set TSN_IFACE to the real testbed's eno1 by now; kind is eth0
-# (same forced override as fig_twin/run_fault.sh)
 TSN_IFACE="eth0"; export TSN_IFACE
 
 : "${REGIME_TRIALS:=10}"          # env.sh defaults TRIALS=30; too long here
@@ -62,7 +61,7 @@ hdr "fig_regime (TRIALS=$REGIME_TRIALS arms=[$ARMS] -> $OUT)"
 require kubectl || { summary; exit 1; }
 require docker  || { summary; exit 1; }
 
-# docker-stops nodes: kind-only, same reasoning as fig_twin
+# docker-stops nodes: kind-only
 CTX="$(k config current-context 2>/dev/null || true)"
 case "$CTX" in
   kind-*) info "context $CTX" ;;
@@ -86,7 +85,7 @@ n_tsn=$(echo "$TSN_NODES" | wc -w); n_gen=$(echo "$GEN_NODES" | wc -w)
 
 [ "$n_tsn" -ge 3 ] || die "need >= 3 TSN nodes (got $n_tsn): one dies, two survive for preemption"
 [ "$n_gen" -ge 3 ] || die "need >= 3 general nodes (got $n_gen) to absorb evicted IT pods.
-       Rebuild: ../kind/create-cluster.sh with the 6-worker kind-config (ADR-0037)"
+       Rebuild: ../kind/create-cluster.sh with the 6-worker kind-config"
 # per-node "4 devices (2 cell-A TX)" is asserted in setup(), which can heal a
 # node whose streams a previous docker stop broke (see repair_streams)
 SPARE_NODE="${TSN_NODES##* }"     # last TSN node doubles as the spare-arm reserve
@@ -385,7 +384,7 @@ CAMEOF
 # the only one with room at its own weight), while a replacement created after
 # preemption is free to move — evicted AI must be able to migrate to a general
 # node, which is the whole story. cpu-only requests: the puzzle is N x C,
-# memory is excluded by assumption (ADR-0035).
+# memory is excluded by assumption.
 filler_manifest() { # $1=name $2=priorityclass $3=node $4=replicas $5=mcpu
   cat <<EOF
 apiVersion: apps/v1
@@ -456,7 +455,7 @@ print(sum(1 for p in json.load(sys.stdin).get("items",[]) if p["status"].get("ph
 # fill <arm>: historian (general) -> vPLC -> AI (TSN), in that order. With the
 # general nodes already full, even a blind LeastAllocated scheduler starts the
 # vPLCs on the then-empty TSN nodes: all arms share the same pre-fault start,
-# the difference is confined to the failover (ADR-0037 §맥락).
+# the difference is confined to the failover.
 fill() {
   local arm="$1" with=1 sched="tsn-scheduler" fill_tsn="$TSN_NODES"
   case "$arm" in

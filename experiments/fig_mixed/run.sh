@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fig_mixed: heterogeneous-resource placement under path loss (ADR-0039).
+# fig_mixed: heterogeneous-resource placement under path loss.
 #
 # Supersedes fig_regime, which is preserved as a record. The event is narrowed
 # from "node death -> eviction cascade" to "path loss -> replacement accuracy",
@@ -17,14 +17,14 @@
 #   dratsn   DRA claim for the stream + tsn-scheduler; GPU via DRA
 #            -> only the surviving device is published, so the Filter decides
 #
-# The asymmetry is the point (ADR-0039 §3): in the SAME cluster and the same Pod,
+# The asymmetry is the point: in the SAME cluster and the same Pod,
 # GPU — which is modelled as a resource in both arms — is placed correctly by
 # both, and only TSN — modelled as a label in one arm — goes wrong. The variable
 # is isolated to "was it resourced?".
 #
 # Fault = docker stop <node> (real death: detection -> taint eviction ->
 # reschedule). Detection is an arm-invariant kube constant and is NEVER compared
-# between arms (ADR-0039 §10); the kind cluster tunes it down to ~8 s only so the
+# between arms; the kind cluster tunes it down to ~8 s only so the
 # stopped interval of the production waveform is a realistic length.
 #
 # LIVE-FIRST. The scene shows the cluster as it is; this driver is not a
@@ -47,16 +47,15 @@ cd "$(dirname "$0")"
 PHASE="fig_mixed"
 
 # env.sh has set TSN_IFACE to the real testbed's eno1 by now; kind is eth0
-# (same forced override as fig_twin/run_fault.sh)
 TSN_IFACE="eth0"; export TSN_IFACE
 
 : "${MIXED_CYCLES:=10}"           # env.sh defaults TRIALS=30; too long here
-: "${ARMS:=vanilla dratsn}"       # ADR-0039 §3: spare is retired, physical PLC is declared
+: "${ARMS:=vanilla dratsn}"       # spare is retired, physical PLC is declared
 : "${RUN:=$(date +%Y%m%d-%H%M%S)}"
 : "${UTIL_TSN:=90}"               # target requested% on TSN nodes
 : "${UTIL_GEN:=90}"               # target on general nodes, before the absorb reserve
 
-# The four workloads (ADR-0039 §1). Two axes: required resource x preemptibility.
+# The four workloads. Two axes: required resource x preemptibility.
 # The (TSN, elastic) cell is empty on purpose — "control cannot be elastic" is a
 # claim, not an omission, and the paper states it.
 : "${VPLC_MCPU:=2000}"            # vplc-line     TSN        guaranteed
@@ -67,7 +66,7 @@ TSN_IFACE="eth0"; export TSN_IFACE
 : "${VPLC_TOL_S:=2}"              # not-ready/unreachable tolerationSeconds
 : "${WATCH_TIMEOUT:=240}"
 
-# --- HA stream layout (ADR-0039 §2) -----------------------------------------
+# --- HA stream layout -----------------------------------------
 # Each TSN workload's stream is pre-provisioned on k of the M TSN nodes, which is
 # what a competent operator running HA would do. One of those k dies.
 #
@@ -116,7 +115,7 @@ hdr "fig_mixed (CYCLES=$MIXED_CYCLES arms=[$ARMS] -> $OUT)"
 require kubectl || { summary; exit 1; }
 require docker  || { summary; exit 1; }
 
-# docker-stops nodes: kind-only, same reasoning as fig_twin
+# docker-stops nodes: kind-only
 CTX="$(k config current-context 2>/dev/null || true)"
 case "$CTX" in
   kind-*) info "context $CTX" ;;
@@ -158,7 +157,7 @@ TSN_GPU_NODES="$(echo $TSN_GPU_NODES)"
        Run ../kind/deploy-gpu.sh — it labels worker2..5 with gpu.example.com/present."
 
 # Named roles, derived not assumed, but fixed for the whole run so every cycle is
-# identical (ADR-0039 §개정: the procedure is reproducible, the outcome is not).
+# identical.
 NODE_FAULT="${TSN_GPU_NODES%% *}"        # w2 — holds cell-A AND cell-B; this one dies
 NODE_SURV_GPU="${TSN_GPU_NODES##* }"     # w3 — the only surviving TSN+GPU node
 NODE_TSN_ONLY=""                         # w1 — TSN without GPU; the other cell-A holder
@@ -261,8 +260,8 @@ prepare_health() {
 # wiping whatever deploy.sh left behind.
 #
 # Only TX streams are provisioned. The judgment is about which node can still
-# originate a workload's traffic; RX (the node-level static receive point,
-# ADR-0016) plays no part and would only add devices that the CEL selectors have
+# originate a workload's traffic; RX (the node-level static receive point)
+# plays no part and would only add devices that the CEL selectors have
 # to exclude anyway.
 ACCS=(400000 100000 250000)      # per-node declared accumulated latency (ns), by
                                  # position in TSN_NODES. Three TSN nodes, three
@@ -446,7 +445,7 @@ EOF
   done
 
   # GPU claim: the SECOND driver. Both arms use it — GPU is resourced either way,
-  # which is what isolates the variable to "was TSN resourced?" (ADR-0039 §3).
+  # which is what isolates the variable to "was TSN resourced?".
   k apply -f - >/dev/null <<EOF
 apiVersion: resource.k8s.io/v1
 kind: ResourceClaimTemplate
@@ -490,7 +489,7 @@ EOF
 #
 # No topologySpreadConstraints: fig_regime used a soft spread to pick its fault
 # target, but here the initial placement is forced by fill order and must be
-# identical every cycle (ADR-0039 §개정).
+# identical every cycle.
 bw_of() { # $1=tier -> kubernetes.io/egress-bandwidth value. Display/ledger only:
           # the scheduler never reads it and kind's CNI does not shape on it.
   case "$1" in
@@ -576,7 +575,7 @@ EOF
 # the only one with room at its own weight), while a replacement created after
 # preemption is free to move — evicted AI must be able to migrate to a general
 # node, which is the whole story. cpu-only requests: the puzzle is N x C
-# (ADR-0035 excludes the storage axis, not memory — memory simply never binds
+# (the storage axis is excluded, not memory — memory simply never binds
 # here, every pod asks for 128-512Mi against 121GiB of host RAM).
 filler_manifest() { # $1=name $2=priorityclass $3=node $4=replicas $5=mcpu $6=with_gpu(0|1)
   local gpu="${6:-0}"
@@ -655,7 +654,7 @@ print(sum(1 for p in json.load(sys.stdin).get("items",[]) if p["status"].get("ph
 
 # fill <arm>: force the initial placement instead of letting a spread constraint
 # choose it. Every cycle must start from the identical state — the procedure is
-# what is reproducible, not the outcome (ADR-0039 §개정).
+# what is reproducible, not the outcome.
 #
 #   w2   vplc-line only                    <- dies
 #   w3   ai-inference + elastic, ~90%      <- survives, does NOT move
@@ -758,7 +757,7 @@ fill() {
   #    it put the TSN pool at 66% and broke the comparison with fig_regime's 90%,
   #    and it also made the fault unrealistically cheap. Its elastic work has
   #    nowhere to go once the survivors are full, so those pods go Pending: that
-  #    is reported as cost, never judged (ADR-0039 §4). A dead node's load not
+  #    is reported as cost, never judged. A dead node's load not
   #    fitting anywhere is the honest outcome of a tight regime.
   $WF plan --nodes "$NODE_TSN_ONLY $NODE_SURV_GPU $NODE_FAULT" --util "$UTIL_TSN" \
       --unit-mcpu "$LOG_MCPU" | while read -r node count trim; do
@@ -783,7 +782,7 @@ fill() {
   settle 180 "general fill did not settle"
 
   # The symmetry the whole vanilla arm rests on. Warn rather than die: a small
-  # skew is reported with the result (ADR-0039 §한계) instead of silently biasing
+  # skew is reported with the result instead of silently biasing
   # it, and the verdict's degeneracy check is the backstop.
   local free_a free_b
   free_a="$($WF free --node "$NODE_TSN_ONLY")"
@@ -884,7 +883,7 @@ run_trial() { # $1=arm $2=trial
   clean
 }
 
-# Checks the pre-registered predictions of ADR-0039 §4, written down before any
+# Checks the scenario's pre-registered predictions, written down before any
 # collection. P2 is deliberately a wide band, not an equality: vanilla's result
 # is a coin, and a run of 10 that happened to come out 8/10 is not a bug.
 verdict() {
@@ -932,7 +931,7 @@ moved = [r for r in rows if r["workload"] == "ai-inference"]
     f"({'as designed' if not moved else str(len(moved)) + ' rows — fault hit the wrong node'})")
 
 # Both arms must actually recover; a pending guaranteed workload is a failure of
-# its own kind (ADR-0039 §4) and would invalidate the stream_ok reading above.
+# its own kind and would invalidate the stream_ok reading above.
 pend = [r for r in rows if r["pending"] != "0"]
 (ok if not pend else fail)(f"no guaranteed workload left Pending ({len(pend)} pending rows)")
 

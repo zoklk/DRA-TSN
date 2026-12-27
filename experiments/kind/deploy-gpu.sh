@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deploy a SECOND DRA driver (fake GPU) onto the kind cluster, alongside
-# tsn.dra.net (ADR-0039 §1).
+# tsn.dra.net.
 #
 # The GPU itself is not the point. The point is that two independent DRA drivers
 # coexist and one Pod can hold a claim from each — that is the evidence for
@@ -40,7 +40,7 @@ export KUBECONFIG="$KUBECONFIG_FILE"
 
 . ../lib.sh
 
-# ADR-0039 §0 topology: worker2,3 = TSN+GPU (the contested pair), worker4,5 = GPU
+# fig_mixed topology: worker2,3 = TSN+GPU (the contested pair), worker4,5 = GPU
 # only, worker1 = TSN only, worker6 = general. A dedicated label — NOT
 # tsn.dra.net/capable, which selects workers 1-3.
 hdr "label GPU-capable nodes: $GPU_NODES"

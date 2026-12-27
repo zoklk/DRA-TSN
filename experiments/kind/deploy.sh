@@ -43,7 +43,7 @@ for f in mock-cnc controller daemonset tsn-scheduler; do
       "$REPO/deployments/$f.yaml" | k apply -f - >/dev/null
 done
 
-# More than one TSN node so a fault has somewhere to reschedule to (fig_twin);
+# More than one TSN node so a fault has somewhere to reschedule to;
 # the rest of the pool stays non-TSN so a blind scheduler visibly scatters.
 : "${KIND_TSN_NODES:=$KIND_CLUSTER-worker1 $KIND_CLUSTER-worker2 $KIND_CLUSTER-worker3}"
 SFX=("" "-b" "-c" "-d" "-e" "-f")
@@ -85,4 +85,4 @@ for n in $KIND_TSN_NODES; do
 done
 k get resourceslices
 echo
-echo "next: ./run-experiments.sh   (placement; tagging needs the real testbed)"
+echo "next: ../fig_regime/run.sh or ../fig_mixed/run.sh (Digital Shadow live demo, see their README)"
