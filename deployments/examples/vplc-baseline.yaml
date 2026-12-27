@@ -1,11 +1,9 @@
-# Baseline vPLC for the cilium-path round-trip comparison (NO DRA-TSN) — figures f3/f4.
+# Baseline vPLC on the cilium path (NO DRA-TSN): the claimless pod of E4 and E5.
 # Same pod as mock-vplc.yaml MINUS the TSN ResourceClaim: traffic takes cilium's normal
 # datapath (veth -> cilium -> NIC, BPF-masqueraded, untagged best-effort) instead of the
-# eBPF fast path. Measures the control-cycle round-trip the actuator echoes back via
-# conntrack reply — no NodePort/Service, pod is the initiator.
+# eBPF fast path.
 #
-#   f4 "right node, no fast path": nodeName alpha-w1 (TSN-capable node, isolated cores 2-3)
-#   f3 "wrong node":               change nodeName to alpha-w2 (must be isolated too — A)
+#   nodeName alpha-w1: the TSN node, same node as mock-vplc.
 #
 # Guaranteed QoS (cpu req==lim, integer) so the kubelet static CPU Manager pins it to the
 # isolated cores -> apples-to-apples with the DRA-TSN run.
@@ -19,7 +17,7 @@ metadata:
     scenario: f4-cilium-path
 spec:
   restartPolicy: Never
-  nodeName: alpha-w1          # f4. switch to alpha-w2 for f3.
+  nodeName: alpha-w1
   containers:
     - name: vplc
       image: nicolaka/netshoot   # python3 round-trip probe

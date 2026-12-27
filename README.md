@@ -140,9 +140,7 @@ DRA-TSN/
 │   ├── kind/, fig_regime/, fig_mixed/ # 이전 kind 실험 — 기록으로만 보존
 │   └── env.sh, lib.sh, run_all.sh, paperstats.py, thesis_colors.py
 │
-├── examples/mock-actuator/     # 액추에이터 쪽 XDP reflect (왕복 지연 측정용)
-├── scripts/                    # 노드 준비 + 왕복 지연 측정 파이프라인
-├── docs/                       # 설계 결정(decisions.md) + 운영 런북 (vPLC 노드 / actuator 노드 / 지연 측정 / e2e)
+├── docs/                       # 설계 결정(decisions.md) + 데이터 경로 수동 확인 런북(e2e_run_book.md)
 ├── isaac-sim/                  # 디지털 섀도 — 측정된 배치를 장면으로 재생 (기록으로만 보존)
 │
 ├── Makefile                    # build/generate(bpf2go)/vmlinux/image/push (+ *-scheduler)

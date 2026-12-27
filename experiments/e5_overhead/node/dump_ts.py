@@ -5,7 +5,7 @@
 Each timestamp < argv[1] (ns, CLOCK_TAI) is printed as 0, so stale values left in
 a slot by an earlier measurement are dropped field by field (the cni and noprog
 measurements reuse the seq slots of the tsn one). Rows with no field left are
-omitted. Parsing logic from scripts/measure-roundtrip.sh.
+omitted.
 """
 import json, os, struct, subprocess, sys
 

@@ -522,21 +522,6 @@ def fig_e6(e6):
     save(fig, "fig_e6_load")
 
 
-def contact_sheet(names):
-    """All figures side by side at one scale, to compare height, type and colour."""
-    from PIL import Image
-    ims = [Image.open(os.path.join(HERE, f"{n}.png")).convert("RGB") for n in names]
-    s = 0.25                                       # 600 dpi -> 150 dpi
-    ims = [im.resize((int(im.width * s), int(im.height * s)), Image.LANCZOS) for im in ims]
-    pad = 40; H = max(im.height for im in ims)
-    sheet = Image.new("RGB", (sum(im.width for im in ims) + pad * (len(ims) + 1), H + 2 * pad), "white")
-    xo = pad
-    for im in ims:
-        sheet.paste(im, (xo, pad)); xo += im.width + pad
-    sheet.save(os.path.join(HERE, "contact_sheet.png"))
-    print("wrote contact_sheet.png")
-
-
 # ---------------------------------------------------------- text files ----
 def tables(e1, e2, e3, e4, e5, e6):
     f = e2["fits"]
@@ -654,6 +639,5 @@ if __name__ == "__main__":
     e1, e2, e3, e4, e5, e6 = load_e1(), load_e2(), load_e3(), load_e4(), load_e5(), load_e6()
     ok = check()
     fig_e1(e1); fig_e2(e2); fig_e3(e3); fig_e5(e5); fig_e6(e6)
-    contact_sheet(["fig_e1_placement", "fig_e2_scale", "fig_e3_failover", "fig_e5_overhead", "fig_e6_load"])
     tables(e1, e2, e3, e4, e5, e6)
     sys.exit(0 if ok else 1)

@@ -15,8 +15,8 @@
 //
 // All timestamps on the pod's CLOCK_TAI (single clock) -> no PTP. Per arm it writes
 // send.<label>.csv (seq,t0_ns) + recv.<label>.csv (seq,t4_ns); the first arm also
-// writes the canonical send.csv/recv.csv so the existing measure-stats works as-is.
-// Pair t1/t2 (tx_ts) + t3 (rx_ts) by seq from the kernel maps (measure-collect).
+// writes the canonical send.csv/recv.csv. t1/t2 (tx_ts) and t3 (rx_ts) are paired
+// by seq from the kernel maps (E5: ../node/dump_ts.py).
 //
 // Build static (musl/-static) and `kubectl cp` into the pod, then exec. Config via
 // env (defaults = the cell-A two-arm topology); values mirror the NRI-injected

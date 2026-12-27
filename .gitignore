@@ -1,9 +1,7 @@
 # build output
 bin/
 # NOTE: pkg/ebpf/*_bpfel.o ARE tracked. bpf2go embeds them into the Go binary,
-# so a clone without clang + bpf2go still builds. Only the actuator's loose
-# object is excluded.
-examples/mock-actuator/*.o
+# so a clone without clang + bpf2go still builds.
 
 # NOTE: bpf/headers/vmlinux.h IS tracked on purpose. It is generated
 # (`make vmlinux`) and host-kernel specific, but shipping it is what lets a
@@ -15,7 +13,6 @@ experiments/**/results/**/raw/
 experiments/**/results/**/*.pcap
 experiments/**/results/*/state*.env
 experiments/**/results/*/macs-*.json
-scripts/results/
 
 # local tooling
 .venv/

@@ -1,11 +1,25 @@
 #!/usr/bin/env bash
 # Shared config for reproducible experiments (experiments/).
 # Source from each run.sh: `. "$(dirname "$0")/../env.sh"`.
-# Inherits scripts/env.sh (topology/measurement constants) and adds
-# experiment-only knobs. Override anything via environment.
+# Override anything via environment.
 
 _EXP_ENV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-. "$_EXP_ENV_DIR/../scripts/env.sh"
+
+# --- node, namespace, RX endpoint (alpha-w1 values, experiments/E0_setup.md) ---
+: "${TSN_IFACE:=eno1}"              # TSN NIC on every worker
+: "${NS:=dratsn-test}"              # experiment workload namespace (matches tests/lib.sh)
+: "${KUBECTL:=kubectl}"
+: "${RX_ENDPOINT_IP:=192.168.1.1}"  # alpha-w1 eno1: RX stream listener (DNAT to the pod)
+: "${RX_ENDPOINT_PORT:=4840}"       # s-rx (arm-1) node-endpoint port; s-rx2 (arm-2) uses 4841
+: "${RX_VLAN:=100}"                 # RX stream VLAN
+
+# --- ui helpers ---
+RED=$'\e[31m'; GRN=$'\e[32m'; YEL=$'\e[33m'; DIM=$'\e[2m'; RST=$'\e[0m'
+info() { printf '%s[ .. ]%s %s\n' "$DIM" "$RST" "$*"; }
+ok()   { printf '%s[ ok ]%s %s\n' "$GRN" "$RST" "$*"; }
+warn() { printf '%s[warn]%s %s\n' "$YEL" "$RST" "$*"; }
+die()  { printf '%s[fail]%s %s\n' "$RED" "$RST" "$*" >&2; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
 
 # --- cluster access ---
 : "${TSN_NODE:=alpha-w1}"          # node holding the TSN NIC
