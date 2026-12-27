@@ -80,14 +80,14 @@ DRA-TSN/
 │   ├── controller/mapper.go    # Phase 1: Stream Mapper — join + 풀싱크 reconcile
 │   ├── inventory/              # Phase 2: NIC discovery (라벨 기반)
 │   │   ├── discovery.go        #   Discover/ParseCapableNics → TSNNic spec
-│   │   └── reconciler.go       #   NodeReconciler: capable-nics 라벨 watch → TSNNic GC/게시 + NIC (de)attach (ADR-0020)
+│   │   └── reconciler.go       #   NodeReconciler: capable-nics 라벨 watch → TSNNic GC/게시 + NIC (de)attach (라벨 변화를 따라감)
 │   ├── resourceslice/publisher.go # Phase 2: TSNStream → ResourceSlice device 변환
 │   ├── dra/driver.go           # Phase 2: NodePrepare/Unprepare → checkpoint 기록
 │   ├── checkpoint/store.go     # Phase 2/3: BoltDB pod→stream 체크포인트 (claim 인덱스 포함)
 │   ├── nri/                    # Phase 3: NRI hooks
 │   │   ├── hooks.go            #   RunPodSandbox(map insert+veth XDP)/CreateContainer(AddEnv)/
 │   │   │                       #   StopPod/RemovePod(cleanup)/Synchronize(재시작 복구)
-│   │   │                       #   bind 시점만 프로그래밍, 런타임 hot-patch 안 함 (ADR-0023)
+│   │   │                       #   bind 시점만 프로그래밍, 실행 중 Pod는 안 고침 (할당 고정과 맞춤)
 │   │   └── netns.go            #   pod netns 진입 → pod IP/MAC + host-veth ifindex 추출
 │   └── ebpf/                   # Phase 3: eBPF 로더
 │       ├── gen.go              #   //go:generate bpf2go (tx/rx/veth)
@@ -130,7 +130,6 @@ DRA-TSN/
 │   ├── fig_mixed/              #   경로 소실 후 재배치 정확성 (kind 2클러스터, 주 실험)
 │   └── kind/                   #   제어평면 전용 재현 경로 (TSN NIC 불요)
 │
-├── figures/                    # 개념도 D2 소스 + 그림 생성 스크립트 (렌더 산출물 제외)
 ├── scripts/                    # 노드 준비 + 왕복 지연 측정 파이프라인
 ├── docs/                       # 운영 런북 (vPLC 노드 / actuator 노드 / 지연 측정 / e2e)
 ├── isaac-sim/                  # 디지털 섀도 — 측정된 배치를 장면으로 재생 (replay/live)
@@ -143,10 +142,8 @@ DRA-TSN/
 
 ## 설계 결정
 
-이 저장소의 설계 결정은 40건의 ADR(맥락/결정/근거/trade-off)로 관리된다. ADR 원본은
-개발 저장소에만 두고 공개하지 않으며, 그 내용은 이 README와 각 컴포넌트 디렉터리의
-문서로 승계한다. 코드 주석이 결정을 참조할 때 쓰는 `ADR-00NN` 번호는 그 관리 체계의
-식별자다.
+지금 코드에 살아 있는 결정과 그 이유는 [`docs/decisions.md`](docs/decisions.md)에 모았다.
+결정마다 한두 줄이고, 개발 중에 폐기한 결정(실행 중 Pod 갱신 등)도 따로 적었다.
 
 ---
 
@@ -185,7 +182,7 @@ BoltDB checkpoint → bpf map | env)로 흐른다.
 | `talker`/`listener` | {ip,mac} | endpoint 정보 (opt) | — |
 
 > identity = ResourceClaim selector가 쓰는 불변 필드. data-plane은 pod **bind 시점에만** 적용되고
-> 런타임 변경은 hot-patch하지 않는다 — 변경은 pod 재생성으로 반영 (ADR-0023).
+> 런타임 변경은 실행 중 Pod에 반영하지 않는다 — 변경은 pod 재생성으로 반영.
 
 ### ResourceSlice device attribute (도메인 = `tsn.dra.net`)
 
@@ -194,7 +191,7 @@ CEL selector는 `device.attributes['tsn.dra.net'].<key>`로 읽음:
 
 `streamId`(str), `ifName`(str), `direction`(str), `domainId`(str).
 
-> **identity 필드만 발행** (ADR-0022). DRA attribute는 전부 selectable이라, data-plane 필드
+> **identity 필드만 발행**. DRA attribute는 전부 selectable이라, data-plane 필드
 > (vlanId/pcp/dst)를 노출하면 selector가 가변값(CNC가 바꿀 수 있음)에 배치를 묶어 flap을 부른다 →
 > 안 내보내 불변식을 구조로 강제한다. 그 값들은 TSNStream CR(SSOT)·checkpoint에 있다.
 
@@ -214,7 +211,7 @@ devices:
 ```
 
 > selector는 **identity 필드만** 사용 (예시: domainId + direction). data-plane 필드(vlan/pcp/dst)는
-> 안 씀 (ADR-0022). 예시 전체: [`deployments/examples/mock-vplc.yaml`](deployments/examples/mock-vplc.yaml).
+> 안 씀. 예시 전체: [`deployments/examples/mock-vplc.yaml`](deployments/examples/mock-vplc.yaml).
 
 ### Pod env — `TSN_STREAMS` (NRI AddEnv 주입)
 

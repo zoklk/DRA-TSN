@@ -25,7 +25,8 @@ type NicAttacher interface {
 }
 
 // NodeReconciler keeps this node's TSNNic CRs and eBPF NIC attachments in sync
-// with the tsn.dra.net/capable-nics node label (level-triggered, ADR-0020). It
+// with the tsn.dra.net/capable-nics node label (level-triggered, so the label can change
+// while the node runs). It
 // replaces the old start-once label read: changing the label now adds/removes
 // TSNNic CRs (stale ones are GC'd) and attaches/detaches the NIC programs.
 type NodeReconciler struct {

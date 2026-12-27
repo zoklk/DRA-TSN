@@ -55,8 +55,8 @@ PHASE="dataplane-e2e"
 # RX endpoint (the node TSN NIC host IP:port = rx_flows key) + tagged vlan to send.
 : "${RX_ENDPOINT_PORT:=4840}"
 : "${RX_VLAN:=100}"
-# RX talker (sensor) src IP — part of the rx_flows key (ADR-0027 stream-id
-# hardening). Must match the s-rx stream's talker.ip or the lookup misses (arm-1 .11).
+# RX talker (sensor) src IP — part of the rx_flows key (stream-id
+# hardening: the endpoint alone does not identify the stream). Must match the s-rx stream's talker.ip or the lookup misses (arm-1 .11).
 : "${RX_TALKER_IP:=192.168.1.11}"
 # Peer-node (cross-node wire test) config — used by inject-rx / capture-tx, which
 # run ON a peer worker on the same physical TSN L2 segment as the vPLC node.
@@ -145,7 +145,7 @@ print(d[0]["id"]) if d else None' 2>/dev/null)"
   local din dout; din="$(mktemp)"; dout="$(mktemp)"
   # Build a VLAN-tagged UDP frame to the node RX endpoint (csum=0; the program
   # uses incremental csum update and we assert on addresses/ethertype, not csum).
-  # src IP = talker (part of the rx_flows key, ADR-0027); src/vlan are overridable
+  # src IP = talker (part of the rx_flows key); src/vlan are overridable
   # so the negative cases below can flip them to prove the hardening drops them.
   build_rx_frame() { # <outfile> <src_ip> <vlan>
     python3 - "$1" "$nicmac" "$3" "$RX_ENDPOINT_IP" "$RX_ENDPOINT_PORT" "$2" <<'PY'
@@ -175,7 +175,7 @@ PY
   elif [ "$ret" = "2" ]; then fail "RX: returned XDP_PASS (rx_flows miss — RX stream claimed? talker IP=$RX_TALKER_IP matches s-rx?)"; rm -f "$din" "$dout"; return 0
   else fail "RX: unexpected return value '$ret'"; rm -f "$din" "$dout"; return 0; fi
 
-  # Negative (ADR-0027): a frame from a spoofed src or wrong VID to the same
+  # Negative (stream identity = talker + VID, not just the endpoint): a frame from a spoofed src or wrong VID to the same
   # endpoint must NOT be DNATed — tsn_rx returns XDP_PASS (2) -> cilium normal.
   local nin; nin="$(mktemp)"
   build_rx_frame "$nin" "10.0.0.99" "$RX_VLAN"   # wrong src (key miss)
@@ -206,7 +206,7 @@ PY
   echo
   info "RX live (real wire, optional): from an EXTERNAL host on the TSN segment run:"
   info "  python3 -c 'from scapy.all import *; sendp(Ether(dst=\"$nicmac\")/Dot1Q(vlan=$RX_VLAN,prio=5)/IP(src=\"$RX_TALKER_IP\",dst=\"$RX_ENDPOINT_IP\")/UDP(dport=$RX_ENDPOINT_PORT)/b\"X\", iface=\"<sender-if>\")'"
-  info "  (src MUST be the s-rx talker $RX_TALKER_IP and vlan=$RX_VLAN — else tsn_rx XDP_PASSes it, ADR-0027)"
+  info "  (src MUST be the s-rx talker $RX_TALKER_IP and vlan=$RX_VLAN — else tsn_rx XDP_PASSes it)"
   info "  then in the pod: tcpdump -i eth0 -nn udp  (expect untagged, dst $pip:$RX_ENDPOINT_PORT)"
 }
 
@@ -231,7 +231,7 @@ eth=mac(dmac)+src+struct.pack("!H",0x8100)
 dot1q=struct.pack("!H",(5<<13)|(vlan&0xfff))+struct.pack("!H",0x0800)
 pay=b"DRATSN-RX-WIRE\n"
 udp=struct.pack("!HHHH",12345,dport,8+len(pay),0)+pay
-# src IP = s-rx talker (part of the rx_flows key, ADR-0027) — else lookup misses.
+# src IP = s-rx talker (part of the rx_flows key) — else lookup misses.
 ip=struct.pack("!BBHHHBBH4s4s",0x45,0,20+len(udp),1,0,64,17,0,
                socket.inet_aton(sip),socket.inet_aton(dip))
 # IP 헤더 체크섬 계산 (0으로 두면 rx.c csum_replace가 틀린 base에서 증분 → pod ip_rcv가 drop → UDP 소켓 미수신)

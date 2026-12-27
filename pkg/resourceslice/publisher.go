@@ -13,10 +13,11 @@ import (
 // Attribute keys (bare names; the domain is the driver name, so a ResourceClaim
 // CEL selector reads e.g. device.attributes['tsn.dra.net'].direction).
 //
-// Only *identity* fields are published (ADR-0022): every DRA attribute is
-// selectable by a ResourceClaim CEL, and an allocation must depend only on
-// immutable identity so the data-plane fields (vlanId/pcp/dst) can be live-updated
-// on a running pod without contradicting the frozen claim (ADR-0021). Those
+// Only *identity* fields are published: every DRA attribute is selectable by a
+// ResourceClaim CEL, and an allocation must depend only on immutable identity.
+// The data-plane fields (vlanId/pcp/dst) may be changed by the CNC; such a change
+// is not applied to a running pod but takes effect when the pod is re-created, so
+// a selector on them could bind an allocation to a stale value. Those
 // data-plane values are not published here — they live in the TSNStream CR (the
 // SSOT) and reach the data plane via the checkpoint, not the ResourceSlice.
 const (

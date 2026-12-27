@@ -41,7 +41,7 @@ kubectl -n dratsn-test exec mock-vplc -- sh -c 'for i in $(seq 10); do echo -n X
 기대:
 - **T1** = 태그 없음, `$PODIP.xxxx > 192.168.1.11.4840`.
 - **T2** = `vlan 200, p 6`, src/dst MAC 재작성 (TX 변환).
-- **T3** = T2 프레임이 wire 건너 도착. 안 뜨면 → 스위치 trunk vlan200 미전달 or arm-1 `eno1.200` subif 미생성(`cat /proc/net/vlan/config`, ADR-0025).
+- **T3** = T2 프레임이 wire 건너 도착. 안 뜨면 → 스위치 trunk vlan200 미전달 or arm-1 `eno1.200` subif 미생성(`cat /proc/net/vlan/config`).
 
 > ⚠️ eno1 필터에 `vlan 200` 키워드 필수 — 없으면 802.1Q 태그(offset12=0x8100) 때문에 `dst host` 단독은 0건. 교차확인: `cat /sys/class/net/eno1/statistics/tx_packets` 델타.
 

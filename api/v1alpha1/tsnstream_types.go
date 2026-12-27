@@ -55,8 +55,8 @@ type TSNStreamSpec struct {
 	// MaxLatencyNs / AccumulatedLatencyNs mirror the CNC's 802.1Qcc latency
 	// figures (ns). MaxLatencyNs == 0 means "not provided" — such streams are
 	// ignored by the TSN-slack scheduler score. Scheduler-only data: never
-	// published as a ResourceSlice attribute (ADR-0022) and never consumed by
-	// the data plane.
+	// published as a ResourceSlice attribute (only identity fields are published
+	// there) and never consumed by the data plane.
 	MaxLatencyNs         int64 `json:"maxLatencyNs,omitempty"`
 	AccumulatedLatencyNs int64 `json:"accumulatedLatencyNs,omitempty"`
 }

@@ -34,7 +34,7 @@ struct {
 	__uint(pinning, LIBBPF_PIN_BY_NAME);
 } xdp_devmap SEC(".maps");
 
-// Latency-measurement timeline, keyed by probe seq (ADR-0028). tsn_rx writes t3
+// Latency-measurement timeline, keyed by probe seq (kept in the deployed build). tsn_rx writes t3
 // (NIC ingress). ARRAY so `bpftool map dump` reads it from a shell; pinned.
 struct {
 	__uint(type, BPF_MAP_TYPE_ARRAY);
@@ -88,7 +88,7 @@ int tsn_rx(struct xdp_md *ctx)
 	if (data + 16 > data_end) // dst6+src6+tpid2+tci2+inner2
 		return XDP_PASS;
 
-	// Capture identification fields BEFORE stripping the tag (ADR-0027): the on-wire
+	// Capture identification fields BEFORE stripping the tag (the endpoint alone does not identify the stream): the on-wire
 	// VID (low 12 bits of the TCI) and the L2 sender MAC. Validated after the
 	// rx_flows lookup so a tagged-but-wrong-VID or spoofed-sender frame to the same
 	// endpoint falls through to cilium instead of being DNATed to the pod.
@@ -100,7 +100,7 @@ int tsn_rx(struct xdp_md *ctx)
 	// Parse the inner headers THROUGH the tag, without removing it yet. Stripping
 	// first would be cheaper, but every XDP_PASS below this point is a frame we
 	// are handing back to cilium, and handing it back de-tagged breaks the
-	// per-flow bypass contract (ADR-0001: a map miss must be indistinguishable
+	// per-flow bypass contract (only matching frames skip cilium: a map miss must be indistinguishable
 	// from normal traffic). A tagged frame that misses the map, carries the wrong
 	// VID, or is not IPv4/UDP has to reach the stack exactly as it arrived.
 	if (vh->h_vlan_encapsulated_proto != bpf_htons(ETH_P_IP))
@@ -126,7 +126,7 @@ int tsn_rx(struct xdp_md *ctx)
 	if (!val)
 		return XDP_PASS; // not a TSN receive endpoint -> cilium normal path
 
-	// Stream-identification hardening (ADR-0027). On-wire VID must match the
+	// Stream-identification hardening (a frame to the endpoint is not yet the stream). On-wire VID must match the
 	// stream's vlanId (when set); the frame's L2 sender must match the talker MAC
 	// (when set). Mismatch -> hand to cilium (XDP_PASS), never DNAT.
 	if (val->expected_vid && onwire_vid != val->expected_vid)

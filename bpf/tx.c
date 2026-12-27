@@ -21,7 +21,7 @@ struct {
 	__uint(pinning, LIBBPF_PIN_BY_NAME);
 } tx_flows SEC(".maps");
 
-// Latency-measurement timeline, keyed by probe seq (ADR-0028). tsn_tx writes t1
+// Latency-measurement timeline, keyed by probe seq (kept in the deployed build). tsn_tx writes t1
 // (veth ingress), tsn_tx_guard writes t2 (NIC egress). ARRAY so `bpftool map dump`
 // can read it from a shell; pinned to persist across the process.
 struct {
@@ -133,7 +133,7 @@ int tsn_tx(struct __sk_buff *skb)
 	__u16 vlan_tci = (val->pcp & 0x7) << 13 | (val->vlan_id & 0x0fff);
 	bpf_skb_vlan_push(skb, bpf_htons(ETH_P_8021Q), vlan_tci);
 	skb->mark = TSN_TX_MARK;
-	// ADR-0008: mirror the PCP into skb->priority (kernel-internal, never on the
+	// Mirror the PCP into skb->priority (kernel-internal, never on the
 	// wire) so the NIC's mqprio/taprio qdisc classifies the flow into its TC.
 	// Survives the bpf_redirect below to the NIC's dev_queue_xmit.
 	skb->priority = val->pcp;

@@ -8,7 +8,7 @@
 #      only) -> tx_ts.csv (seq,t1,t2). No kubectl-debug node hack.
 #   4. snapshot w1 PSI (/proc/pressure/{memory,cpu}) before/after the run ->
 #      psi_before.txt / psi_after.txt — the PSI signal is the Score-input proxy
-#      candidate (context/dratsn-interference-scenario-design.md §2)
+#      candidate (design note not in this repository)
 #   5. measure-stats.sh -> OUT/stats.txt (adds HOST-EGRESS t0t2 + tick-jitter)
 #
 # Usage:

@@ -8,8 +8,8 @@
 | 소프트웨어 dev-test 루프 | `tests/` (`loop.sh`, `smoke_*`) | DRA-TSN 빌드→배포→정확성 검증 |
 | **실험 환경 조성** | **`scripts/`** | CPU 격리 / round-trip 측정 / 측정용 vPLC |
 
-근거 문서(왜): `docs/vplc-setup.md`, `docs/actuator-setup.md`, `docs/latency-measurement.md`,
-ADR-0028. 여기 스크립트는 그 절차의 **자동화**다. (지연 측정 = round-trip, **PTP 불요**.)
+근거 문서(왜): `docs/vplc-setup.md`, `docs/actuator-setup.md`, `docs/latency-measurement.md`.
+여기 스크립트는 그 절차의 **자동화**다. (지연 측정 = round-trip, **PTP 불요**.)
 
 ## 스크립트
 
@@ -25,23 +25,11 @@ ADR-0028. 여기 스크립트는 그 절차의 **자동화**다. (지연 측정 
 | `measure-stats.sh` | seq join → 구간별 p50/p99/max + CYCLE (stale 필터, mean 금지) | `MEASURE_DIR=… ./measure-stats.sh` |
 | `verify-dataplane.sh` | RX 데이터플레인 검증 — w2서 vlan100 주입 → pod 도달(strip+DNAT+redirect) 확인 → `results/rx_*.log` | `./verify-dataplane.sh` |
 
-### 간섭 측정 — 전제검증 전용 (ADR-0035)
+### 간섭 측정 — 전제검증 전용
 
-메모리 대역폭 간섭 Score는 **기여로서 폐기**됐다(ADR-0035, 2026-08-11). 아래 세
-스크립트는 "격리 스택으로 충분하므로 실패 축은 간섭이 아니라 N" 이라는 **전제검증
-절의 근거로만** 존치한다. 시뮬레이션 보정 소스가 아니다(ADR-0036: 지연 모델은
-선언 분포 + 문헌 앵커 + `sweep.py` 민감도).
-
-| 스크립트 | 목적 |
-|---|---|
-| `run-interference.sh` | 간섭 유무 대조 측정 드라이버 — `results/interference/<RUN>/` |
-| `interference-load.sh` | 간섭 부하 생성 (메모리 대역폭 점유) |
-| `measure-hostpath.sh` | host egress t0→t2 구간 측정 |
-| `probe-loop-rt.py` | `probe-loop.py`의 실시간 변종 |
-| `echo-udp.py` | 단순 UDP 에코 (`echo-ext.py`의 raw 캡처 없는 판) |
-
-인용되는 수집분: `results/interference/v2-smt-split`
-(ADR-0036, `context/dratsn-interference-scenario-design.md` §4-1).
+메모리 대역폭 간섭 Score는 기여에서 뺐다. `measure-hostpath.sh`(host egress t0→t2 구간 측정)는
+"격리 스택으로 충분하므로 실패 축은 간섭이 아니라 N"이라는 전제검증의 근거로만 남긴다.
+함께 쓰던 간섭 부하·드라이버 스크립트와 수집분(`results/interference/`)은 저장소에 없다.
 
 > **TX 검증은 w1 호스트서 직접** (`sudo tcpdump`) — m1→worker NIC는 `kubectl debug node`라 긴 tcpdump 불안정. run_book §1 참조:
 > `sudo tcpdump -i eno1 -e -nn 'vlan 200 and dst host 192.168.1.11'` (eno1=태깅 後) + `sudo tcpdump -i <lxc...> -e -nn 'udp and dst host 192.168.1.11'` (veth=원본). 트리거: `kubectl -n dratsn-test exec mock-vplc -- sh -c 'for i in $(seq 20); do echo -n X|nc -u -w1 192.168.1.11 4840; done'` (arm-1; arm-2=192.168.1.12)

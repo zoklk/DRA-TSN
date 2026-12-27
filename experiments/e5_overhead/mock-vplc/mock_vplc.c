@@ -1,8 +1,8 @@
-// mock-vPLC — busy-poll round-trip latency probe (ADR-0028), C replacement for
-// scripts/probe-loop.py. Runs IN the vPLC pod. Models one PLC scan cycle driving
+// mock-vPLC — busy-poll round-trip latency probe, C replacement for an
+// earlier Python probe (not in this repository). Runs IN the vPLC pod. Models one PLC scan cycle driving
 // one or more robot arms: each tick it sends a command UDP datagram to every arm
 // (TX fast path) and busy-polls the RX socket(s) for the actuator echoes — never
-// sleeping. Killing the two wakeup sources that probe-loop.py paid for:
+// sleeping. Killing the two wakeup sources that the Python probe paid for:
 //   - TX cadence: busy-wait on CLOCK_TAI instead of time.sleep() (no timer wakeup)
 //   - RX drain:   non-blocking recv spun on an isolated core + SO_BUSY_POLL
 //                 instead of a blocking recv thread (no softirq/scheduler wakeup)

@@ -1,4 +1,4 @@
-// Actuator-side ECHO as an XDP program — round-trip latency harness (ADR-0028).
+// Actuator-side ECHO as an XDP program — round-trip latency harness.
 // This is the kernel/XDP replacement for scripts/echo-ext.py: instead of an
 // AF_PACKET userspace loop (subject to wakeup + GIL jitter), the actuator node
 // reflects each vPLC probe frame straight back from the NIC's XDP ingress hook,

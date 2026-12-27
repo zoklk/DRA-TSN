@@ -31,7 +31,8 @@ type StreamConfig struct {
 	DstIP   string `json:"dstIp"`
 	DstPort uint16 `json:"dstPort"`
 	DstMAC  string `json:"dstMac,omitempty"`
-	// TalkerIP/TalkerMAC identify the stream sender (RX stream-id hardening, ADR-0027).
+	// TalkerIP/TalkerMAC identify the stream sender (RX stream-id hardening: the endpoint alone
+	// does not identify the stream).
 	// RX: the sensor source — TalkerIP is required (it is part of the rx_flows key);
 	// TalkerMAC is optional (enforced as an L2 check only when present).
 	TalkerIP  string `json:"talkerIp,omitempty"`

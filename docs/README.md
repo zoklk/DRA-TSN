@@ -17,8 +17,6 @@
 - [`actuator-setup.md`](actuator-setup.md) — actuator(로봇팔) 노드 셋업 따라치기 런북 (NIC 코어 격리 + C-state 캡 + IRQ 핀 + rxvlan off + XDP reflect attach). arm-1/arm-2 빌드 차이 포함.
 - [`latency-measurement.md`](latency-measurement.md) — 호스트 내부 + 크로스노드 end-to-end 지연 실측 (eBPF TAI 타임스탬프). Isaac-sim twin 입력.
 
-관련 결정: ADR-0024(측정 vs netem 모델 분리), ADR-0028(격리망 크로스노드 실측), ADR-0019(노드 전제 = DRA scope 밖).
-
 ## 자동화 스크립트
 위 셋업 절차의 실행 스크립트는 [`../scripts/`](../scripts/):
 - 환경 조성: `nic-irq-pin.sh`, `vplc-deploy.sh` (grub 격리는 수동 — vplc-setup.md §1)

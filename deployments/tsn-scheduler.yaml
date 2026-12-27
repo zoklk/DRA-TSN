@@ -41,7 +41,7 @@ subjects:
     namespace: kube-system
 ---
 # TSNSlackScore reads TSNStream CRs directly (latency is not a ResourceSlice
-# attribute, ADR-0022).
+# attribute: only identity fields are published).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:

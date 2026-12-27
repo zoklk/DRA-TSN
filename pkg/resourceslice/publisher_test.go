@@ -21,9 +21,10 @@ func sampleStream() v1alpha1.TSNStream {
 	return s
 }
 
-// ADR-0022: ResourceSlice must publish only immutable identity attributes. Data-
-// plane fields (vlanId/pcp/dstIp/dstPort) must NOT be selectable, or a selector
-// could bind an allocation to a value that live-update later changes.
+// ResourceSlice must publish only immutable identity attributes. Data-plane
+// fields (vlanId/pcp/dstIp/dstPort) must NOT be selectable: the CNC may change
+// them (the change takes effect on pod re-creation), and a selector on them
+// could bind an allocation to a value that later changes.
 func TestDeviceAttributesIdentityOnly(t *testing.T) {
 	s := sampleStream()
 	dev := streamToDevice(&s)
@@ -33,7 +34,7 @@ func TestDeviceAttributesIdentityOnly(t *testing.T) {
 	}
 	for k := range dev.Attributes {
 		if !want[string(k)] {
-			t.Errorf("unexpected attribute %q published (only identity allowed, ADR-0022)", k)
+			t.Errorf("unexpected attribute %q published (only identity allowed)", k)
 		}
 		delete(want, string(k))
 	}

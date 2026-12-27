@@ -50,7 +50,7 @@ struct tx_val {
 	__u8   src_mac[6];    // = NIC MAC (talker endpoint on the TSN segment)
 };
 
-// rx_flows key: byte-for-byte identical to tx_key (ADR-0027) — RX identifies the
+// rx_flows key: byte-for-byte identical to tx_key — RX identifies the
 // stream by sender(talker) + endpoint + proto, symmetric with TX. src_ip is the
 // talker (sensor) source; it is part of the key, so the entry MUST carry the real
 // talker IP (no 0.0.0.0 "skip" like the value fields — a hash lookup would never
@@ -77,7 +77,7 @@ struct rx_val {
 	__u8   talker_mac[6]; // 0 = skip L2 sender check, else frame src MAC must match
 };
 
-// --- Latency-measurement instrumentation (ADR-0028) ---
+// --- Latency-measurement instrumentation (kept in the deployed build) ---
 // A userspace probe stamps each UDP payload with [magic][seq][t0] so the data
 // plane can timestamp the SAME packet at each hop, keyed by seq. Cost on non-probe
 // traffic = one magic compare then skip (only on map-hit TSN frames). seq is the

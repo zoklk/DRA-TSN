@@ -121,7 +121,8 @@ func main() {
 	}
 
 	// NIC discovery + attachment, level-triggered off the tsn.dra.net/capable-nics
-	// node label (ADR-0020). --capable-nics flag/env overrides the label. Changing
+	// node label (a TSN NIC is declared by the operator, and the label can change
+	// while the node runs). --capable-nics flag/env overrides the label. Changing
 	// the label adds/removes TSNNic CRs (stale GC'd) and (de)attaches NIC programs.
 	nodeRec := &inventory.NodeReconciler{
 		Client:   mgr.GetClient(),
@@ -177,7 +178,7 @@ func main() {
 	// Note: the data plane is programmed only at pod bind/start (NRI RunPodSandbox)
 	// and rebuilt from the checkpoint on restart (Synchronize). TSNStream changes are
 	// NOT hot-patched into running pods; a change takes effect on pod re-creation
-	// (data-plane frozen <=> ResourceClaim allocation frozen). See ADR-0023.
+	// (data-plane frozen <=> ResourceClaim allocation frozen).
 	klog.Infof("DRATSN kubelet plugin starting on node %s (driver %s)", *nodeName, *driverName)
 	if err := mgr.Start(ctx); err != nil {
 		klog.Fatalf("manager exited: %v", err)

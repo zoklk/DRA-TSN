@@ -3,7 +3,7 @@
 Kernel/XDP replacement for `scripts/echo-ext.py`. Reflects each vPLC TX probe frame
 straight back from the actuator NIC's **XDP ingress** hook — stateless, no userspace
 loop — so the actuator side no longer adds wakeup + Python (GIL) jitter to the
-measured round trip (ADR-0028).
+measured round trip.
 
 This is **measurement scaffolding**, not DRATSN data plane: it runs on a *robot-arm*
 node (an external "sensor/actuator"), uses no maps, and is loaded by hand with

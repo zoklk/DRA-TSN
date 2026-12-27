@@ -36,7 +36,7 @@ func TestPodRoundtrip(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("GetPod: ok=%v err=%v", ok, err)
 	}
-	// Runtime fields (incl PodMAC, used to rebuild RX val on live update) must persist.
+	// Runtime fields (PodIP/PodMAC/HostVethIfindex, filled at pod start) must persist.
 	if got.PodMAC != "4a:bc:76:c7:d1:98" || got.HostVethIfindex != 8339 || got.PodIP != "10.244.1.5" {
 		t.Errorf("runtime fields not preserved: %+v", got)
 	}

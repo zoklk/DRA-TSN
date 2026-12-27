@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Collect eBPF timestamp maps into CSV (docs/latency-measurement.md, ADR-0028).
+# Collect eBPF timestamp maps into CSV (docs/latency-measurement.md).
 # Dumps the pinned tx_ts / rx_ts ARRAY maps via `bpftool map dump` (no Go reader
 # needed — script-based). Emits tx_ts.csv "seq,t1_ns,t2_ns" and rx_ts.csv "seq,t3_ns",
 # keeping only entries with a non-zero timestamp. Run ON the vPLC node, as root.

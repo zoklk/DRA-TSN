@@ -2,7 +2,7 @@
 # Join the round-trip measurement CSVs by seq and report per-stage latency.
 # Inputs (in MEASURE_DIR): send.csv(seq,t0) recv.csv(seq,t4) tx_ts.csv(seq,t1,t2) rx_ts.csv(seq,t3).
 # ALL timestamps are on the w1 clock (CLOCK_TAI) — no PTP. Reports p50/p99/max/min/count
-# per stage (NOT mean — determinism = worst case, ADR-0024). Stale eBPF entries from a
+# per stage (NOT mean — determinism = worst case). Stale eBPF entries from a
 # prior run are dropped (any eBPF ts < run start = leftover in the ARRAY map).
 #
 # Cycle stages (pod TX -> actuator -> echo -> pod RX):

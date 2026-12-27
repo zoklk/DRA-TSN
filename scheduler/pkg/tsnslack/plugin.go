@@ -10,7 +10,8 @@
 // the profile gives PodTopologySpread weight 100 vs weight 1 here, so slack
 // only decides between spread-equivalent candidates (lexicographic order by
 // weight separation). Reads TSNStream CRs directly — latency is deliberately
-// NOT a ResourceSlice attribute (ADR-0022 identity-only publishing).
+// NOT a ResourceSlice attribute (only identity fields are published, so a
+// selector cannot bind an allocation to a value the CNC may change).
 //
 // Known limitation: the score does not know which stream device the DRA
 // allocator will pick for the claim, nor which devices are already allocated;

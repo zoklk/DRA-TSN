@@ -268,8 +268,8 @@ func (p *Plugin) RemovePodSandbox(_ context.Context, pod *api.PodSandbox) error 
 }
 
 // program resolves the pod's runtime net info, programs every stream, and
-// persists the runtime fields (PodIP/PodMAC/HostVethIfindex) so teardown and live
-// TSNStream updates can rebuild map keys without re-entering the netns.
+// persists the runtime fields (PodIP/PodMAC/HostVethIfindex) so teardown can
+// rebuild map keys without re-entering the netns.
 func (p *Plugin) program(pod *api.PodSandbox, rec *checkpoint.PodRecord) error {
 	ns := networkNamespace(pod)
 	if ns == "" {
@@ -302,7 +302,7 @@ func (p *Plugin) program(pod *api.PodSandbox, rec *checkpoint.PodRecord) error {
 		p.programStream(rec, &rec.Streams[i], ns)
 	}
 
-	// Persist runtime fields so teardown / live update can rebuild keys without netns.
+	// Persist runtime fields so teardown can rebuild keys without netns.
 	if err := p.store.PutPod(*rec); err != nil {
 		klog.Errorf("checkpoint update pod %s: %v", rec.PodUID, err)
 	}
@@ -375,14 +375,15 @@ func (p *Plugin) programStream(rec *checkpoint.PodRecord, cfg *checkpoint.Stream
 		// Attach the dummy XDP to the pod-side eth0 (not the host veth): the
 		// redirect transmits out the host veth and veth_ndo_xdp_xmit only delivers
 		// if the receiving (pod) side has XDP/NAPI up. Only needed at pod start;
-		// a live update (nsPath=="") leaves the existing attach in place.
+		// program() always passes the netns, so the check below is defensive.
 		if nsPath != "" {
 			if err := attachDummyXDPInPod(nsPath, "eth0", p.loader, rec.PodUID); err != nil {
 				klog.Errorf("attach pod veth XDP: %v", err)
 				return
 			}
 		}
-		// Talker IP is part of the rx_flows key (ADR-0027 stream-id hardening) — a
+		// Talker IP is part of the rx_flows key (stream-id hardening: the endpoint alone
+		// does not identify the stream) — a
 		// hash lookup can't wildcard it. Without it the entry would never match, so
 		// skip programming (map miss = cilium normal path) instead of inserting a
 		// dead entry.

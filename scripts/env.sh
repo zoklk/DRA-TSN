@@ -27,7 +27,7 @@
 : "${VPLC_CPU:=2}"            # integer cpu request==limit (Guaranteed). must match VPLC_CPUS count
 : "${VPLC_MEM:=1Gi}"
 
-# --- round-trip latency measurement (ADR-0028, docs/latency-measurement.md) ---
+# --- round-trip latency measurement (docs/latency-measurement.md) ---
 # Cycle = pod(TX)-> actuator -> echo -> pod(RX). ALL timestamps on the w1 clock
 # (t0/t4 in pod, t1/t2/t3 in eBPF) -> NO PTP / cross-node clock sync needed.
 : "${PIN_DIR:=/sys/fs/bpf/tsn}"  # bpffs pin dir (matches ebpf.DefaultPinDir); tx_ts/rx_ts live here

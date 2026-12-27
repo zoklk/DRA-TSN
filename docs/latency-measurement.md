@@ -2,7 +2,7 @@
 
 > vPLC 명령 → actuator echo → vPLC 피드백 1사이클 지연·지터 실측.
 > ★ **PTP 불요** — 전부 w1 한 클럭(t0/t4 pod, t1/t2/t3 eBPF), actuator는 echo만(시각 안 잼).
-> 전제: [`vplc-setup.md`](vplc-setup.md)·[`actuator-setup.md`](actuator-setup.md). 근거: ADR-0024, ADR-0028.
+> 전제: [`vplc-setup.md`](vplc-setup.md)·[`actuator-setup.md`](actuator-setup.md).
 
 ---
 
@@ -47,7 +47,7 @@ pod서 `mock_vplc` N발 → send/recv.csv + w1 eBPF tx_ts/rx_ts(`kubectl debug n
 
 ## 3. 지표 (보고)
 
-- 각 구간 + CYCLE: **p50/p99/max** (mean 금지 — 결정성=최악, ADR-0024).
+- 각 구간 + CYCLE: **p50/p99/max** (mean 금지 — 결정성=최악).
 - **baseline vs 격리** 동일 N·rate 2회 → 구간별 델타. (busy-poll vs wakeup 예: `scripts/results/busy-poll/` vs `wakeup-latency/`.)
 
 ## 4. 범위 (정직)

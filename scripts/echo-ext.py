@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Actuator-side ECHO for round-trip latency (ADR-0028). Runs on the external node
+# Actuator-side ECHO for round-trip latency. Runs on the external node
 # (sandbox-worker1), as root. Captures the vPLC's TX probe frames (raw AF_PACKET,
 # magic-filtered) and immediately reflects each one back to the vPLC node's RX TSN
 # endpoint as "sensor feedback" — VLAN-tagged, src=talker IP, dst=node NIC MAC — so

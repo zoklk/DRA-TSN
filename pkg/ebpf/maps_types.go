@@ -33,7 +33,7 @@ type TXVal struct {
 	SrcMAC     [6]byte // NIC MAC (talker endpoint)
 }
 
-// RXKey is rx_flows key: byte-for-byte identical to TXKey (ADR-0027) — the stream
+// RXKey is rx_flows key: byte-for-byte identical to TXKey — the stream
 // is identified by talker(src) + endpoint + proto, symmetric with TX.
 type RXKey struct {
 	SrcIP     [4]byte // talker (sensor) source IP
@@ -58,7 +58,7 @@ type RXVal struct {
 // TX flags.
 const TXFlagSNAT uint8 = 0x1
 
-// Latency-measurement timeline samples (ADR-0028), mirroring struct tx_ts_sample /
+// Latency-measurement timeline samples (kept in the deployed build), mirroring struct tx_ts_sample /
 // rx_ts_sample in tsn_common.h. Indexed by probe seq in the tx_ts / rx_ts ARRAY
 // maps. Timestamps are TAI nanoseconds (bpf_ktime_get_tai_ns); 0 = not stamped.
 // Collection is normally via `bpftool map dump`; these mirrors let Go read them too.
@@ -138,7 +138,7 @@ func NewTXVal(vlanID uint16, pcp uint8, snatSrcIP, dstMAC, srcMAC string, nicIfi
 }
 
 // NewRXKey builds an rx_flows key from the talker(src) IP, node endpoint IP:port
-// and proto (ADR-0027). srcIP must be the real talker IP — it is part of the key.
+// and proto (the talker is part of the stream identity). srcIP must be the real talker IP — it is part of the key.
 func NewRXKey(srcIP, origDstIP string, dstPort uint16, proto uint8) (RXKey, error) {
 	var k RXKey
 	s, err := ip4(srcIP)
