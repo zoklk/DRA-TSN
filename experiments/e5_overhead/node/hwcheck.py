@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run as root on the TSN node. Low-rate cross-check of software vs hardware
-transmit timestamps on the TSN NIC (E5, paper/procedures.md).
+transmit timestamps on the TSN NIC (E5, see ../README.md).
 
 Sends COUNT UDP frames (payload magic|seq|t0, same layout as mock_vplc) from a
 host socket bound to IFACE at RATE Hz and asks the kernel for:

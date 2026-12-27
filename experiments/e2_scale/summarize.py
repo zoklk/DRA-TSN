@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""E2 summary.md from results/<RUN>/scale.csv + run.env (paper/experiments.md 2절)."""
+"""E2 summary.md from results/<RUN>/scale.csv + run.env (statistics: ../paperstats.py)."""
 import csv, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from paperstats import fail_upper95, time_stats, fmt_time_row, TIME_HDR
@@ -8,7 +8,7 @@ run = sys.argv[1]
 env = dict(l.strip().split("=", 1) for l in open(os.path.join(run, "run.env")) if "=" in l)
 rows = list(csv.DictReader(open(os.path.join(run, "scale.csv"))))
 # Optional extra runs (argv[2:]): their cells replace the same cells of the main run
-# (used when C2 needs more repeats for a cell; procedures.md E2).
+# (used when C2 needs more repeats for a cell; see README.md).
 EXTRA = sys.argv[2:]
 for ex in EXTRA:
     xr = list(csv.DictReader(open(os.path.join(ex, "scale.csv"))))

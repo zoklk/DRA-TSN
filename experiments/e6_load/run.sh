@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # E6 (paper4): OT gate-window compliance under IT load, real cluster (alpha-w1).
-# Spec: paper/experiments.md E6, details in paper/procedures.md E6.
+# Procedure: README.md (this directory).
 # taprio: two windows plus a guard band (GUARD_NS):
 #   cycle 10 ms; tc1 (PCP 6) [0, 2.45 ms); all closed [2.45, 2.5 ms); tc0 [2.5, 10 ms)
 # OT: claimed pod mock-vplc runs mock_vplc to the stream dst 192.168.1.11:4840,

@@ -141,7 +141,6 @@ DRA-TSN/
 │   └── env.sh, lib.sh, run_all.sh, paperstats.py, thesis_colors.py
 │
 ├── examples/mock-actuator/     # 액추에이터 쪽 XDP reflect (왕복 지연 측정용)
-├── paper/                      # 논문 계획(plan.md), 실험 지시(experiments.md), 수행 기록(procedures.md)
 ├── scripts/                    # 노드 준비 + 왕복 지연 측정 파이프라인
 ├── docs/                       # 설계 결정(decisions.md) + 운영 런북 (vPLC 노드 / actuator 노드 / 지연 측정 / e2e)
 ├── isaac-sim/                  # 디지털 섀도 — 측정된 배치를 장면으로 재생 (기록으로만 보존)
@@ -335,7 +334,7 @@ NODE=alpha-w1 TSN_IFACE=eno1 ./smoke_phase3_dataplane.sh   # 데이터플레인 
   | 비용 | 배치 시간 평균 차이 69.1 ms (E1); 노드당 기울기 DRA-TSN 0.0538–0.0672, baseline 0.0030–0.0037 ms/노드 (E2) | 태깅 시간 p50 차이(DRA-TSN − CNI) −1.47 ~ −1.10 µs; 프레임당 eBPF 실행 시간 DRA-TSN 350–579 ns, CNI 1,683–2,818 ns (E5) |
   | 유지 | 스트림 노드 재배치 DRA-TSN 100/100, baseline(label) 50/100 (E3) | 부하별 구간 밖 프레임 0% 0/50,000, 50% 0/50,000, 90% 0/100,000 (E6) |
 
-- **2026-12-14 수정 두 건** (E3에서 발견, [`paper/procedures.md`](paper/procedures.md) E3절):
+- **2026-12-14 수정 두 건** (E3에서 발견, [`experiments/e3_failover`](experiments/e3_failover/README.md)):
   - NRI 재연결(3b3a828): containerd와의 NRI 연결이 끊기면 횟수 제한 없이 1 s~30 s 지수 백오프로 다시 연결하고,
     재등록 때 Synchronize로 상태를 다시 맞춘다. 이전에는 재연결을 포기해 데몬 재시작이 필요했다.
   - unprepare 때 데이터 경로 정리(59d8833, ab271b9): claim unprepare 때 체크포인트 기록을 지우기 전에 그 Pod의

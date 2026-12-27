@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # E2 (paper4): scheduler-side scale of TSN-aware placement on KWOK.
-# Spec: paper/experiments.md E2.
+# Procedure: README.md (this directory).
 #
 # kwokctl runs a real kube-apiserver + kube-scheduler + controller-manager with
 # N fake nodes (no kubelet). ResourceSlices are injected synthetically: the
@@ -29,7 +29,7 @@ PHASE="e2_scale"
 : "${CLAIM_PODS:=10}"
 : "${KWOK_NAME:=dratsn-scale}"
 # Gap between batches. 0.5 s let the previous dratsn batch's pod/claim deletion
-# overlap the next batch (slow mode ~400 ms); >=1.5 s removes it (procedures.md E2).
+# overlap the next batch (slow mode ~400 ms); >=1.5 s removes it (README.md).
 : "${TRIAL_GAP_S:=2}"; export TRIAL_GAP_S
 : "${KUBE_VERSION:=v1.34.3}"
 OUT="results/$RUN"; mkdir -p "$OUT"

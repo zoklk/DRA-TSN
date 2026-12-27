@@ -12,7 +12,7 @@ plt.rcParams.update({"font.size": 10, **RC})
 run = sys.argv[1]
 rows = list(csv.DictReader(open(os.path.join(run, "scale.csv"))))
 # Optional extra runs (argv[2:]): their cells replace the same cells of the main run
-# (used when C2 needs more repeats for a cell; procedures.md E2).
+# (used when C2 needs more repeats for a cell; see README.md).
 EXTRA = sys.argv[2:]
 for ex in EXTRA:
     xr = list(csv.DictReader(open(os.path.join(ex, "scale.csv"))))

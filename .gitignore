@@ -21,3 +21,7 @@ scripts/results/
 .venv/
 __pycache__/
 *.pyc
+
+# local notes kept outside the repository (thesis plan, run log, agent instructions)
+/paper/
+/CLAUDE.md

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""E1 summary.md from results/<RUN>/placement.csv + run.env (paper/experiments.md 2절)."""
+"""E1 summary.md from results/<RUN>/placement.csv + run.env (statistics: ../paperstats.py)."""
 import csv, os, sys
 from collections import Counter
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))

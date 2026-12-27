@@ -23,3 +23,10 @@
 - 노드의 소프트웨어 큐잉(taprio 소프트웨어 모드)까지의 결과다. 종단 지연이 아니다.
 - 판정 지점(패킷 탭)은 실제 선로 송신보다 앞선다(E5: 탭 → NIC 송신 p50 14.7 µs, 최대 37.65 µs).
 - TSN 스위치가 없는 격리망이다.
+
+## 재현 메모
+- taprio 명령(`run.sh`): `map 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0`, `queues 3@0 1@3`, `clockid CLOCK_TAI`, `sched-entry S 2 2450000 sched-entry S 0 50000 sched-entry S 1 7500000`, `flags 0x0`. base-time은 노드 CLOCK_TAI 기준 3 s 뒤의 주기 경계. 종료 trap이 root qdisc를 지워 기본값(mq)으로 되돌린다.
+- iperf3 서버는 alpha-w2의 hostNetwork Pod(192.168.1.2:5201), 클라이언트는 alpha-w1의 요구 없는 Pod(netshoot). 노드 호스트에는 iperf3가 없다.
+- OT 77 Hz(12.99 ms)는 주기 10 ms와 맞지 않아 송신 위상이 주기 전체를 훑는다.
+- BE 게이트가 주기의 75%만 열리므로 90% 부하는 BE 용량(약 700 Mbit/s)을 넘어 송신 측이 포화한다. '포화 상태에서도 OT가 구간을 지키는가'를 보는 조건이다.
+- 논문 실행(`results/paper4`, 용량 940.6 Mbit/s): 0% 5회, 50% 5회, 90% 10회. 90%의 run6~10은 `LOADS=90 FIRST_RUN=6 RUNS=5 CAPACITY_MBPS=940.6`으로 이어 붙였다(`run.env`의 `next_*`). 결과는 구간 밖 0% 0/50,000, 50% 0/50,000, 90% 0/100,000, 가드 밴드 안 방출 0% run3에서 4건. 실패한 시도 1건은 `excluded.txt`.

@@ -1,4 +1,4 @@
-"""Statistics shared by the paper4 experiments (paper/experiments.md section 2).
+"""Statistics shared by the paper4 experiments (rules C1 and C2 below).
 
 Trial experiments (E1, E2, E3):
   - success/failure: count + one-sided 95% upper bound of the failure rate

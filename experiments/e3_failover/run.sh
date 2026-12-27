@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # E3 (paper4): node stop -> re-placement, DRA arm vs label arm, real cluster.
-# Spec: paper/experiments.md E3, details in paper/procedures.md E3.
+# Procedure: README.md (this directory).
 # Node stop = `systemctl stop kubelet containerd` on the node holding both pods,
 # recovery = `systemctl start containerd kubelet` (user-approved 2026-12-09).
 # Needs SSH_PASS in the environment (never written to files).

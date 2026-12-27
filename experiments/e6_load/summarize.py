@@ -89,7 +89,7 @@ for l in loads:
         need = max(5, required_n(cv))
         L.append(f"- {l}%: 실행 {p50.size}회, p50의 CV {100*cv:.1f}% → 필요 실행 수 {need} ({'충족' if p50.size >= need else '미충족, 아래 참고'})")
 L.append("- C2는 계산만 하고 실행 수를 늘리지 않았다(사용자 결정 2026-12-14). E6의 결론은 이탈 건수와 이탈률의 95% 상한으로 낸다. "
-         "위상 p50은 0 근처(수십 µs)라 상대 정밀도 기준이 맞지 않는다(results/paper4-noguard 참고).")
+         "위상 p50은 0 근처(수십 µs)라 상대 정밀도 기준이 맞지 않는다(가드 밴드 없는 이전 실행 paper4-noguard, 태그 pre-prune-20261227).")
 cap = os.path.join(run, "capacity.txt")
 if os.path.exists(cap):
     L += ["", "## 링크 용량 실측 (taprio 없음, OT 없음, iperf3 UDP 1000 Mbit/s 제시 10 s)", "", "```", open(cap).read().strip(), "```"]

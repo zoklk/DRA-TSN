@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # E5 (paper5 re-run): eBPF data-plane overhead on the TSN node (alpha-w1).
-# Spec: paper/experiments.md "E5 재실험", details in paper/procedures.md E5.
+# Procedure: README.md (this directory).
 #   MODE=A    time: measurement build of the driver (-DTSN_TS_IN), bpf_stats 0,
 #             per-frame t0 -> t_in -> t1 -> t2 -> t_nic; the claimless pod's veth
 #             gets the measurement-only probe e5_tin for its t_in (attached here,
