@@ -1,6 +1,10 @@
+> 기록으로 보존한다. 2026-12 이후 유지하지 않는다.
+> 결과 데이터는 저장소에 없다(복원 때 코드만 가져왔다).
+> 필요한 환경: kind 클러스터 2개, Isaac Sim이 도는 GPU 노드.
+
 # fig_mixed — 이종 자원 제약 아래의 경로 소실 재배치 (ADR-0039)
 
-`fig_regime`을 대체한다. `fig_regime/`은 paper·paper2 수집분과 함께 기록으로 보존한다.
+`fig_regime`을 대체한다. `fig_regime/`은 paper·paper2 수집분(저장소에 없음)과 함께 기록으로 보존한다.
 
 이 실험이 답하는 질문은 하나다.
 
@@ -214,7 +218,7 @@ ARMS=dratsn MIXED_CYCLES=1 RUN=gate ./run.sh  # 게이트 1회
 
 ## 결과
 
-**`results/paper2`** — 라이브 경로, 재생성 직후 kind 클러스터 2대, 5 cycle (2026-08-31)
+**`results/paper2`** (저장소에 없음) — 라이브 경로, 재생성 직후 kind 클러스터 2대, 5 cycle (2026-08-31)
 
 ```
 착지  dratsn  5/5 worker1 stream_ok=1
@@ -224,7 +228,7 @@ ARMS=dratsn MIXED_CYCLES=1 RUN=gate ./run.sh  # 게이트 1회
 
 파형에서 `vanilla`는 회차마다 위/아래를 오간다. **그 분산이 결과다.**
 
-**`results/paper2-batch`** — 같은 설정의 배치 경로 1 cycle. 라이브 경로는
+**`results/paper2-batch`** (저장소에 없음) — 같은 설정의 배치 경로 1 cycle. 라이브 경로는
 `timeline`/`cycles`만 쓰고 `mixed.csv`·`evictions.csv`·`util.csv`를 채우지 않으므로,
 축출과 사용률은 이쪽이 근거다.
 

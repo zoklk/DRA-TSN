@@ -1,7 +1,11 @@
+> 기록으로 보존한다. 2026-12 이후 유지하지 않는다.
+> 결과 데이터는 저장소에 없다(복원 때 코드만 가져왔다).
+> 필요한 환경: kind 클러스터 2개, Isaac Sim이 도는 GPU 노드.
+
 # fig_regime — 빠듯한 체제 failover: 활용률×가용성 3-비교군 (f15, f16)
 
 > **대체됨 — `fig_mixed/`가 이 실험을 잇는다 (ADR-0039, 2026-08-30).**
-> 기록으로 보존한다: `results/paper`·`results/paper2`가 논문에 인용되고
+> 기록으로 보존한다: `results/paper`·`results/paper2`(저장소에 없음)가 논문에 인용되고
 > 아래 절차로 재현된다. 새 수집은 `fig_mixed/`에서 한다.
 
 ## 목적
@@ -83,7 +87,7 @@ VPLC_TOL_S=2 WATCH_TIMEOUT=240`.
 
 `regime.csv`(+`evictions.csv`, `topology.env`) → `scenario_feed.json`. 트윈 3트랙
 (physical=선언 / vanilla / dratsn)만 — **spare는 f16 전용 비교군이라 트랙이 아님**.
-대표 trial 선정 = modal 착지 그룹 내 resched 중앙값(선정 로직은 fig_twin과 동일).
+대표 trial 선정 = modal 착지 그룹 내 resched 중앙값(선정 로직은 fig_twin(저장소에 없음)과 동일).
 
 스키마 v2 = v1(sim_model.load_feed가 읽는 t_ms/down_ms/resume/label) +
 disruption별 `stages`(detect/evict/sched/ready 누적 ms) + `evictions`(선점 도미노) +
@@ -101,7 +105,7 @@ docstring이 SSOT.
 ## 한계
 
 - 복구 수치는 kind 고유 타이밍(감지 기본값, 이미지 캐시) 포함 — kind 수치로만
-  표기한다(ADR-0037, fig_placement의 "논문 수치=실클러스터" 분리 원칙과 대응).
+  표기한다(ADR-0037, fig_placement(저장소에 없음)의 "논문 수치=실클러스터" 분리 원칙과 대응).
 - 축출은 1차 단층(AI→일반 빈자리)만. AI가 historian을 미는 연쇄 선점은 옵션으로
   남긴다(ADR-0037).
 - Isaac feed는 `build_feed.py`로 연동됨(위 §Isaac feed). 씬 오버레이(v11)와
