@@ -125,7 +125,7 @@ esac
 
 ensure_ns
 
-# --- topology (discovered, not assumed — run_fault.sh convention) -----------
+# --- topology (discovered from node labels, not assumed) -------------------
 TSN_NODES="$(k get nodes -l tsn.dra.net/capable=true -o jsonpath='{range .items[*]}{.metadata.name} {end}')"
 TSN_NODES="$(echo $TSN_NODES)"
 WORKERS="$(k get nodes -l '!node-role.kubernetes.io/control-plane' -o jsonpath='{range .items[*]}{.metadata.name} {end}')"

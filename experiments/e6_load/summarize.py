@@ -22,7 +22,7 @@ L = [f"# E6 IT 혼재 부하 결과 ({os.path.basename(run)})", "",
       f"tc1(PCP 6)만 열림 [0, {(gate_us - guard_ns/1000)/1000:g} ms) → 모든 게이트 닫힘(가드 밴드 G = {guard_ns/1000:g} µs) [{(gate_us - guard_ns/1000)/1000:g}, {gate_us/1000:g} ms) → tc0(일반)만 열림 [{gate_us/1000:g}, {int(env['cycle_ns'])/1e6:g} ms). "
       "G의 근거: E5 HW 대조에서 패킷 탭 → NIC 실제 송신 최댓값 37.65 µs. G는 고정값이며 결과를 보고 바꾸지 않는다. 적용된 스케줄은 raw/qdisc.txt."
       if guard_ns else
-      f"- taprio(소프트웨어 모드, fig_tagging/run_taprio.sh 구성 그대로): 주기 {int(env['cycle_ns'])/1e6:g} ms, "
+      f"- taprio(소프트웨어 모드, 가드 밴드 없는 2구간 스케줄): 주기 {int(env['cycle_ns'])/1e6:g} ms, "
       f"tc1(PCP 6) 게이트 [0, {gate_us/1000:g} ms), tc0(일반) [{gate_us/1000:g}, {int(env['cycle_ns'])/1e6:g} ms). base-time {env['base_ns']} (CLOCK_TAI), TAI−REALTIME {env['tai_off_ns']} ns."),
      f"- OT: 요구 Pod(mock-vplc)의 mock_vplc가 스트림 수신자 192.168.1.11:4840으로 {env['ot_rate_hz']} Hz(주기와 맞지 않아 위상이 주기 전체를 훑음), 한 실행 {env['count']}프레임.",
      f"- IT: 같은 노드의 요구 없는 Pod에서 iperf3 UDP(길이 {env['iperf_len']} B) → {env['iperf_server']}. 부하 = 링크 용량 실측값 {env['capacity_mbps']} Mbit/s의 {', '.join(l + '%' for l in loads)}.",

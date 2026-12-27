@@ -116,7 +116,7 @@ DRA-TSN/
 │   │                           #   vplc-baseline, mock-vplc)
 │   └── Dockerfile.{controller,mock-cnc,kubeletplugin,tsn-scheduler}
 │
-├── tests/
+├── tests/                      # 스모크 테스트 — tests/README.md
 │   ├── lib.sh                  # 공통 헬퍼 (PASS/FAIL/SKIP, wait_for, 술어)
 │   ├── run_all.sh              # 전 phase 실행
 │   ├── smoke_phase{1,2,3,5}_*.sh # phase별 스모크
@@ -124,11 +124,11 @@ DRA-TSN/
 │   ├── rx_dnat_test.sh         # RX DNAT 확인
 │   └── loop.sh                 # build→push→deploy→scenario→test 루프 드라이버
 │
-├── scheduler/                  # Phase 5 (선택 구성, 논문 실험에 배포하지 않음): 두 번째 스케줄러 (별도 Go 모듈)
+├── scheduler/                  # Phase 5 (선택 구성): 두 번째 스케줄러 (별도 Go 모듈). E1~E6에는 쓰지 않았고 kind 데모가 쓴다
 │   ├── cmd/tsn-scheduler/      #   upstream kube-scheduler + 플러그인 등록
 │   └── pkg/tsnslack/plugin.go  #   TSNSlackScore (802.1Qcc max−accumulated)
 │
-├── experiments/                # 논문 평가 실험 — 실험당 run.sh → results/ → plot.py
+├── experiments/                # 논문 평가 실험 — experiments/README.md (실험당 run.sh → results/ → plot.py)
 │   ├── E0_setup.md             #   클러스터 재구성 결과 (노드, NIC, 스트림)
 │   ├── e1_placement/           #   E1 배치 정확성과 배치 시간
 │   ├── e2_scale/               #   E2 노드 수에 따른 배치 시간 (KWOK)
@@ -137,11 +137,11 @@ DRA-TSN/
 │   ├── e5_overhead/            #   E5 eBPF 데이터 경로의 시간·CPU 비용
 │   ├── e6_load/                #   E6 IT 부하에서 taprio 게이트 구간 준수
 │   ├── figures/                #   논문 그림과 요약 표 (make_figures.py)
-│   ├── kind/, fig_regime/, fig_mixed/ # 이전 kind 실험 — 기록으로만 보존
+│   ├── kind/, fig_regime/, fig_mixed/ # Digital Shadow용 kind 클러스터와 장애 시나리오 (논문 실험 아님)
 │   └── env.sh, lib.sh, run_all.sh, paperstats.py, thesis_colors.py
 │
-├── docs/                       # 설계 결정(decisions.md) + 데이터 경로 수동 확인 런북(e2e_run_book.md)
-├── isaac-sim/                  # 디지털 섀도 — 측정된 배치를 장면으로 재생 (기록으로만 보존)
+├── docs/                       # 설계 결정(decisions.md) + 데이터 경로 수동 확인 런북(e2e_run_book.md) — docs/README.md
+├── isaac-sim/                  # Digital Shadow — kind 클러스터 상태를 Isaac Sim 씬에 그림 — isaac-sim/README.md
 │
 ├── Makefile                    # build/generate(bpf2go)/vmlinux/image/push (+ *-scheduler)
 └── go.mod                      # module tsn.dra.net/dratsn
@@ -262,6 +262,115 @@ TCX 리턴 `TCX_NEXT=-1`(다음 프로그램) / `TCX_PASS=0`(체인 종료=우�
 
 ---
 
+## 빌드
+
+```bash
+# 의존: go(GOTOOLCHAIN=auto로 1.25 자동), clang, bpf2go, docker, kubectl
+make generate      # bpf2go (tx/rx/veth) → pkg/ebpf/*_bpfel.{go,o}
+make build         # bin/controller, bin/mock-cnc, bin/kubeletplugin
+make test          # go test ./...
+make vmlinux       # bpf/headers/vmlinux.h 재생성 (실행 중 커널의 BTF)
+REGISTRY=<registry> TAG=<tag> make image push   # 이미지 3개
+
+# (선택) tsn-scheduler — 별도 Go 모듈
+make build-scheduler test-scheduler image-scheduler push-scheduler
+```
+
+`pkg/ebpf/*_bpfel.o`는 커밋되어 있어 clang 없이도 `make build`가 된다. `make generate`로 다시 만들면
+컴파일러 버전에 따라 바이트가 달라질 수 있다(커밋된 `rx_bpfel.o`, `tx_bpfel.o`는 clang 18.1.3으로 다시 만든 것과
+레지스터 배정이 다르다).
+
+## 배포
+
+전제 클러스터: Kubernetes 1.34(DRA `resource.k8s.io/v1`), containerd 2.x(NRI 켬), Cilium(XDP 가속 끔 —
+eno1의 XDP 훅을 `tsn_rx`가 쓴다), TSN NIC이 있는 워커. 논문 실험 클러스터의 값은
+[`experiments/E0_setup.md`](experiments/E0_setup.md).
+
+[`tests/loop.sh`](tests/loop.sh)가 빌드부터 스모크까지 한 번에 한다.
+
+```bash
+cd tests
+./loop.sh all        # build → push → deploy → scenario(mock CNC 스트림 + 예시 claim) → test
+./loop.sh redeploy   # 코드 수정 후 재빌드 + 롤아웃
+./loop.sh clearpins  # bpf 맵 struct를 바꾼 뒤 노드의 pin 제거
+```
+
+`deploy`가 하는 일(손으로 할 때의 순서):
+1. `kubectl apply -f deployments/crds/ -f deployments/deviceclass.yaml`
+2. (클러스터 안 registry를 쓸 때) `kubectl apply -f deployments/registry.yaml -f deployments/registry-certs.yaml`
+3. TSN 노드 선언: `kubectl label node <node> tsn.dra.net/capable-nics=<iface>`
+4. `deployments/{mock-cnc,controller,daemonset}.yaml`의 `REGISTRY`, `:TAG`를 바꿔 apply
+
+환경 변수: `REG`, `TAG`, `TSN_NODE`, `TSN_IFACE`, `RX_ENDPOINT_IP`, `NS` — [`tests/loop.sh`](tests/loop.sh),
+[`tests/lib.sh`](tests/lib.sh). 워크로드 예시는 [`deployments/examples/`](deployments/examples/)
+(`vplc-tx.yaml`: TX claim 하나, `mock-vplc.yaml`: 스트림 4개, `vplc-baseline.yaml`: claim 없는 비교용,
+`vplc-tx-scheduled.yaml`: tsn-scheduler로 배치).
+
+## 테스트
+
+스모크 테스트와 데이터 경로 종단 확인은 [`tests/README.md`](tests/README.md), 손으로 tcpdump로 보는 절차는
+[`docs/e2e_run_book.md`](docs/e2e_run_book.md).
+
+```bash
+cd tests
+PHASES="1 2" ./run_all.sh                                   # 제어 평면
+NODE=alpha-w1 TSN_IFACE=eno1 ./smoke_phase3_dataplane.sh    # 데이터 경로 (노드의 bpftool)
+```
+
+## 논문 실험 (E0~E6)을 다시 돌리기
+
+[`experiments/README.md`](experiments/README.md)가 입구다. 거기에 실험 목록, venv, 공통 설정, 통계 규칙(C1, C2),
+결과 디렉터리 규칙이 있고, 실험마다 디렉터리의 `README.md`에 절차, 논문 실행의 명령, 재현 메모가 있다.
+클러스터 구성은 [`experiments/E0_setup.md`](experiments/E0_setup.md).
+
+```bash
+cd experiments
+python3 -m venv .venv && .venv/bin/pip install matplotlib numpy scipy kubernetes
+cd e1_placement && TRIALS=100 RUN=myrun ./run.sh && ../.venv/bin/python plot.py results/myrun
+cd ../figures && ../.venv/bin/python make_figures.py      # 논문 그림 + summary_table.md
+```
+
+## 결과 위치
+
+- 실험마다 `experiments/<실험>/results/paper4/`(E2는 `paper4-n10`, `paper4-ext`도, E5는 `paper5/`)에 CSV,
+  `summary.md`, 그림이 있다. E5 `paper4/`는 패킷 탭과 NIC 하드웨어 시각의 대조 근거로 남겼다.
+- 논문 그림과 요약 표: [`experiments/figures/`](experiments/figures/) (`fig_e*.{pdf,png}`,
+  [`summary_table.md`](experiments/figures/summary_table.md), `table_e3_stages.md`, `captions.md`).
+- pcap 등 큰 원시 파일은 커밋하지 않았다.
+
+| | 경로 인식 | 경로 준수 |
+|---|---|---|
+| 충족 | 스트림 노드 배치 DRA-TSN 100/100, baseline 67/100 (E1) | 흐름 8개, 400,000프레임, 위반 0 (E4) |
+| 비용 | 배치 시간 평균 차이 69.1 ms (E1); 노드당 기울기 DRA-TSN 0.0538–0.0672, baseline 0.0030–0.0037 ms/노드 (E2) | 태깅 시간 p50 차이(DRA-TSN − CNI) −1.47 ~ −1.10 µs; 프레임당 eBPF 실행 시간 DRA-TSN 350–579 ns, CNI 1,683–2,818 ns (E5) |
+| 유지 | 스트림 노드 재배치 DRA-TSN 100/100, baseline(label) 50/100 (E3) | 부하별 구간 밖 프레임 0% 0/50,000, 50% 0/50,000, 90% 0/100,000 (E6) |
+
+## Digital Shadow
+
+`experiments/kind`의 kind 클러스터 2개(DRA-TSN, vanilla)에서 `experiments/fig_regime`·`fig_mixed`의 노드 장애
+시나리오를 돌리고, `live_serve.py`가 클러스터 상태를 HTTP로 내보내면 Isaac Sim 확장
+`isaac-sim/exts/dratsn.live`가 공장 씬에 그린다. 입구는 [`isaac-sim/README.md`](isaac-sim/README.md).
+kind에서는 드라이버를 `-dataplane=false`로 돌리므로 eBPF 데이터 경로는 없다.
+
+## 상태와 한계
+
+실험(E0~E6, E5 재실험)은 2026-12에 끝났다. 저장소는 그 시점의 기록이다.
+
+- **구현.** Phase 1~3(CNC 관측·TSNStream, DRA 게시·할당, NRI·eBPF 데이터 경로). Phase 4(경로 이상 감지)는
+  **구현하지 않음**. Phase 5(tsn-scheduler)는 선택 구성이다. 논문 실험은 기본 스케줄러로 했고 실제
+  클러스터에 배포하지 않았다. kind 데모(`experiments/kind/deploy.sh`)는 배포한다.
+- **2026-12-14 수정 두 건** (E3에서 발견, [`experiments/e3_failover`](experiments/e3_failover/README.md)):
+  - NRI 재연결(3b3a828): containerd와의 NRI 연결이 끊기면 횟수 제한 없이 1 s~30 s 지수 백오프로 다시 연결하고,
+    재등록 때 Synchronize로 상태를 다시 맞춘다. 이전에는 재연결을 포기해 데몬 재시작이 필요했다.
+  - unprepare 때 데이터 경로 정리(59d8833, ab271b9): claim unprepare 때 체크포인트 기록을 지우기 전에 그 Pod의
+    맵 항목과 링크를 지운다. 시작·재연결 때 멈춘 sandbox와 주인 없는 맵 항목도 정리한다.
+- **한계.**
+  - TSN 스위치 없이 격리망(I210, 1 Gbit/s)에서 검증했다. taprio는 소프트웨어 모드다.
+  - mock CNC는 스트림을 메모리에만 둔다. Pod가 재시작되면 스트림을 다시 넣어야 한다.
+  - 실행 중 Pod에는 TSNStream 변경을 반영하지 않는다(Pod 재생성으로 반영).
+  - TSN 스트림 프레임에는 Cilium의 정책, conntrack, 관측이 적용되지 않는다(Cilium 체인을 우회).
+  - 맵 struct를 바꾸면 노드별 pin을 손으로 지워야 한다(`loop.sh clearpins`). 라벨을 지우면 그 NIC을 쓰는
+    실행 중 RX Pod는 끊긴다(노드를 비-TSN으로 바꾸는 것은 drain을 전제로 한다).
+
 ## 참고한 레퍼런스 구현
 
 | 패턴 | 출처 | 차용 위치 |
@@ -272,71 +381,6 @@ TCX 리턴 `TCX_NEXT=-1`(다음 프로그램) / `TCX_PASS=0`(체인 종료=우�
 | eBPF TCX/XDP attach·detach, `/sys/fs/bpf` pin | `dranet` `pkg/driver/ebpf.go` | `pkg/ebpf/loader.go` |
 | NIC 인벤토리 (netlink/sysfs) | `dranet` `pkg/inventory/db.go` | `pkg/inventory/discovery.go` (라벨 기반으로 축약) |
 | BoltDB 체크포인트 | `dranet` `pkg/driver/pod_device_config_bolt.go` | `pkg/checkpoint/store.go` |
-| TX VLAN 태깅 eBPF (부분) | `../tutorial/eBPF-tutorial/dratsn-ebpf` | `bpf/tx.c` (4-tuple + SNAT 토글 + RX 신규로 갱신) |
 
-> ref repo(`dranet`, `dra-example-driver`)는 **읽기 전용** — 수정하지 않고 패턴만 차용.
-
----
-
-## 빌드 / 배포 / 테스트
-
-```bash
-# 의존: go(GOTOOLCHAIN=auto로 1.25 자동), clang, bpf2go, docker, kubectl
-# 클러스터: K8s v1.34.3, containerd 2.1.3(NRI), Cilium, 커널 6.8.0 — experiments/E0_setup.md
-
-make generate      # bpf2go (tx/rx/veth) 생성
-make build         # 바이너리 빌드 (controller, mock-cnc, kubeletplugin)
-make test          # go test
-make vmlinux       # vmlinux.h 재생성 (BTF)
-
-# (선택) tsn-scheduler — 별도 Go 모듈
-make build-scheduler test-scheduler image-scheduler push-scheduler
-
-# 전체 build-test 루프 (registry/certs/매니페스트/시나리오/스모크)
-cd tests
-./loop.sh all                  # build → deploy → scenario → test
-./loop.sh redeploy             # 코드 수정 후 빠른 재빌드+롤아웃
-./loop.sh test                 # 스모크만 (phase 1,2 here + phase 3 via debug pod)
-
-# 스모크 단독
-PHASES="1 2" ./run_all.sh
-NODE=alpha-w1 TSN_IFACE=eno1 ./smoke_phase3_dataplane.sh   # 데이터플레인 (host bpftool)
-```
-
-환경 변수 (override): `REG`, `TAG`, `TSN_NODE`, `TSN_IFACE`, `RX_ENDPOINT_IP`, `NS` — [`tests/loop.sh`](tests/loop.sh), [`tests/lib.sh`](tests/lib.sh).
-
-논문 실험 환경([`experiments/E0_setup.md`](experiments/E0_setup.md)): TSN 노드 `alpha-w1`, `alpha-w2`(스트림 있음),
-`alpha-w3`(TSN NIC만, 스트림 없음), NIC `eno1`(Intel I210, 격리망 192.168.1.1~3), registry `192.168.110.11:30500`.
-스크립트 기본값 일부는 이와 다르다 — 실행 전에 환경 변수로 덮어쓴다.
-
----
-
-## 상태
-
-실험(E0~E6, E5 재실험)은 2026-12에 끝났다. 저장소는 그 시점의 기록이다.
-
-- **구현.** Phase 1~3(CNC 관측·TSNStream, DRA 게시·할당, NRI·eBPF 데이터 경로)을 구현해 실클러스터에 배포했다.
-  Phase 4(경로 이상 감지)는 **구현하지 않음**.
-- **tsn-scheduler(Phase 5).** 선택 구성이다. 논문 실험(E1~E6)은 기본 스케줄러로 했고 클러스터에 배포하지 않았다.
-  코드(`scheduler/`), 매니페스트(`deployments/tsn-scheduler.yaml`), 스모크(`tests/smoke_phase5_scheduler.sh`)는 남겨 두었고
-  Makefile의 `*-scheduler` 타깃으로 따로 빌드한다.
-- **환경.** alpha-m1(제어) + alpha-w1~w3, Kubernetes v1.34.3, containerd 2.1.3, Cilium, Intel I210 격리망(`eno1`).
-  노드별 NIC·라벨·스트림은 [`experiments/E0_setup.md`](experiments/E0_setup.md).
-- **결과.** 각 실험의 `results/paper4`(E2는 `paper4-n10`, `paper4-ext` 포함, E5는 `paper5`)에서
-  [`experiments/figures/make_figures.py`](experiments/figures/make_figures.py)가 계산한 요약
-  ([`summary_table.md`](experiments/figures/summary_table.md)):
-
-  | | 경로 인식 | 경로 준수 |
-  |---|---|---|
-  | 충족 | 스트림 노드 배치 DRA-TSN 100/100, baseline 67/100 (E1) | 흐름 8개, 400,000프레임, 위반 0 (E4) |
-  | 비용 | 배치 시간 평균 차이 69.1 ms (E1); 노드당 기울기 DRA-TSN 0.0538–0.0672, baseline 0.0030–0.0037 ms/노드 (E2) | 태깅 시간 p50 차이(DRA-TSN − CNI) −1.47 ~ −1.10 µs; 프레임당 eBPF 실행 시간 DRA-TSN 350–579 ns, CNI 1,683–2,818 ns (E5) |
-  | 유지 | 스트림 노드 재배치 DRA-TSN 100/100, baseline(label) 50/100 (E3) | 부하별 구간 밖 프레임 0% 0/50,000, 50% 0/50,000, 90% 0/100,000 (E6) |
-
-- **2026-12-14 수정 두 건** (E3에서 발견, [`experiments/e3_failover`](experiments/e3_failover/README.md)):
-  - NRI 재연결(3b3a828): containerd와의 NRI 연결이 끊기면 횟수 제한 없이 1 s~30 s 지수 백오프로 다시 연결하고,
-    재등록 때 Synchronize로 상태를 다시 맞춘다. 이전에는 재연결을 포기해 데몬 재시작이 필요했다.
-  - unprepare 때 데이터 경로 정리(59d8833, ab271b9): claim unprepare 때 체크포인트 기록을 지우기 전에 그 Pod의
-    맵 항목과 링크를 지운다. 시작·재연결 때 멈춘 sandbox와 주인 없는 맵 항목도 정리한다. 이전에는 노드가 멈춘
-    동안 삭제된 Pod의 `tx_flows` 항목이 남았다.
-- **알려진 한계.** 맵 struct를 바꾸면 노드별 pin을 손으로 지워야 한다(`loop.sh clearpins`). 라벨을 지우면 그 NIC을
-  쓰는 실행 중 RX Pod는 끊긴다(노드를 비-TSN으로 바꾸는 것은 drain을 전제로 한다).
+`dranet`, `dra-example-driver`는 수정하지 않고 패턴만 가져왔다. `bpf/tx.c`의 TX VLAN 태깅은 저자의 이전 eBPF
+실습 코드에서 시작해 4-tuple 키, SNAT 토글, RX 경로를 새로 썼다.

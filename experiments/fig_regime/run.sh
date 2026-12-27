@@ -71,7 +71,7 @@ esac
 
 ensure_ns
 
-# --- topology (discovered, not assumed — run_fault.sh convention) -----------
+# --- topology (discovered from node labels, not assumed) -------------------
 TSN_NODES="$(k get nodes -l tsn.dra.net/capable=true -o jsonpath='{range .items[*]}{.metadata.name} {end}')"
 TSN_NODES="$(echo $TSN_NODES)"
 WORKERS="$(k get nodes -l '!node-role.kubernetes.io/control-plane' -o jsonpath='{range .items[*]}{.metadata.name} {end}')"
@@ -258,7 +258,7 @@ bw_of() { # $1=priorityclass/tier -> kubernetes.io/egress-bandwidth value
     it-ai) echo 150M ;; it-historian) echo 60M ;; *) echo 1M ;;
   esac
 }
-# vPLC: Guaranteed (requests==limits, integer-ish cpu) like examples/mock-vplc.yaml,
+# vPLC: Guaranteed (requests==limits, integer-ish cpu) like deployments/examples/mock-vplc.yaml,
 # short not-ready/unreachable tolerations so taint eviction, not the 300 s
 # default, bounds the evict stage. Spread over hostnames (2+1+1 across 3 TSN
 # nodes) picks the fault target for us — no pinning.
